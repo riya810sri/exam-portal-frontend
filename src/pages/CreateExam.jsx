@@ -1,0 +1,140 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
+import {
+  Container,
+  Typography,
+  Box,
+  TextField,
+  Button,
+  Paper,
+  Grid,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  FormHelperText,
+  Alert
+} from '@mui/material';
+
+const CreateExam = () => {
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  
+  const [examData, setExamData] = useState({
+    title: '',
+    description: '',
+    duration: 60,
+    createdBy: '',
+     startDate: '',
+      endDate: ''
+  });
+  
+  // Fetch user ID from localStorage
+  useEffect(() => {
+    const userData = localStorage.getItem('user');
+    if (userData) {
+      try {
+        const user = JSON.parse(userData);
+        setExamData(prev => ({ ...prev, createdBy: user.id }));
+      } catch (error) {
+        console.error('Error parsing user data:', error);
+      }
+    }
+  }, []);
+  
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setExamData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+  
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      setLoading(true);
+      const response = await axios.post('http://localhost:8000/api/exams/', examData);
+      console.log('Exam created successfully:', response.data);
+      alert('Exam created successfully!');
+      navigate('/exam-dashboard');
+    } catch (error) {
+      console.error('Error creating exam:', error);
+      setError('Failed to create exam. Please try again later.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  
+  return (
+    <Container maxWidth="md" sx={{ mt: 4, mb: 4 }}>
+      <Paper sx={{ p: 3 }}>
+        <Typography variant="h4" gutterBottom>
+          Create New Exam
+        </Typography>
+        
+        {error && (
+          <Alert severity="error" sx={{ mb: 3 }}>
+            {error}
+          </Alert>
+        )}
+        
+        <form onSubmit={handleSubmit}>
+          <Grid container spacing={3}>
+            <Grid item xs={12}>
+              <TextField
+                name="title"
+                label="Exam Title"
+                value={examData.title}
+                onChange={handleChange}
+                fullWidth
+                required
+                variant="outlined"
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                name="description"
+                label="Description"
+                value={examData.description}
+                onChange={handleChange}
+                fullWidth
+                multiline
+                rows={4}
+                variant="outlined"
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                name="duration"
+                label="Duration (minutes)"
+                type="number"
+                value={examData.duration}
+                onChange={handleChange}
+                fullWidth
+                required
+                variant="outlined"
+                inputProps={{ min: 5 }}
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <Button
+                type="submit"
+                variant="contained"
+                color="primary"
+                disabled={loading}
+                fullWidth
+              >
+                {loading ? 'Creating...' : 'Create Exam'}
+              </Button>
+            </Grid>
+          </Grid>
+        </form>
+      </Paper>
+    </Container>
+  );
+};
+
+export default CreateExam;

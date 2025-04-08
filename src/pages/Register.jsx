@@ -1,0 +1,181 @@
+import React, { useState } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
+import axios from 'axios'
+
+// Use relative URLs to leverage the proxy
+const API_PATH = '/api';
+
+const Register = () => {
+    const [username, setUserName] = useState('')
+    const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
+    const [isAdmin, setIsAdmin] = useState(false)
+    const [error, setError] = useState('')
+    const [loading, setLoading] = useState(false)
+    const navigate = useNavigate()
+    const location = useLocation()
+
+    // Check if this is admin registration page
+    const isAdminRegistration = location.pathname === '/register-admin'
+
+    const handleSubmit = async (e) => {
+        e.preventDefault()
+        setLoading(true)
+        setError('')
+
+        // Basic validation
+        if (!email.includes('@')) {
+            setError('Please enter a valid email address.');
+            setLoading(false)
+            return;
+        }
+        if (password.length < 6) {
+            setError('Password must be at least 6 characters.');
+            setLoading(false)
+            return;
+        }
+
+        try {
+            const userData = {
+                username,
+                email,
+                password,
+                isAdmin: isAdminRegistration || isAdmin
+            }
+
+            console.log('Attempting registration with:', { email, username, isAdmin: isAdminRegistration || isAdmin });
+            console.log('Making API request to:', `${API_PATH}/auth/register`);
+            
+            const response = await axios.post(`${API_PATH}/auth/register`, userData);
+            console.log('Registration response:', response.data);
+
+            if (response.data && response.data.message === "User registered successfully") {
+                alert(`${isAdminRegistration || isAdmin ? "Admin" : "User"} registration successful! Please login.`)
+                navigate('/login')
+            } else {
+                setError(response.data?.message || 'Registration failed. Please try again.')
+            }
+        } catch (error) {
+            console.log("Error registering user:", error);
+            console.log("Error details:", {
+                message: error.message,
+                response: error.response?.data,
+                status: error.response?.status
+            });
+            
+            if (error.response?.status === 400) {
+                setError("Username or email already exists. Please try different credentials.");
+            } else {
+                setError(error.response?.data?.message || 'Registration failed. Please try again.')
+            }
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    return (
+        <div className='flex justify-center min-h-screen bg-gray-500'>
+            <div className='w-full max-w-md p-8 justify-center items-center m-4 space-y-4 bg-white rounded-lg shadow-md'>
+                <h2 className='text-2xl font-semibold text-center'>
+                    {isAdminRegistration ? 'Admin Registration' : 'User Registration'}
+                </h2>
+
+                <form onSubmit={handleSubmit} className='space-y-4'>
+                    {/* Username */}
+                    <div>
+                        <label htmlFor="username" className='block text-sm font-medium text-gray-700'>Username</label>
+                        <input
+                            type="text"
+                            id="username"
+                            value={username}
+                            onChange={(e) => setUserName(e.target.value)}
+                            required
+                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            placeholder="Enter your username"
+                        />
+                    </div>
+
+                    {/* Email */}
+                    <div>
+                        <label htmlFor="email" className='block text-sm font-medium text-gray-700'>Email</label>
+                        <input
+                            type="email"
+                            id="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            required
+                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            placeholder="Enter your email"
+                        />
+                    </div>
+
+                    {/* Password */}
+                    <div>
+                        <label htmlFor="password" className='block text-sm font-medium text-gray-700'>Password</label>
+                        <input
+                            type="password"
+                            id="password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            required
+                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            placeholder="Enter your password"
+                        />
+                    </div>
+
+                    {/* Admin checkbox (only shown on regular register page) */}
+                    {!isAdminRegistration && (
+                        <div className="flex items-center">
+                            <input
+                                type="checkbox"
+                                id="isAdmin"
+                                checked={isAdmin}
+                                onChange={(e) => setIsAdmin(e.target.checked)}
+                                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                            />
+                            <label htmlFor="isAdmin" className="ml-2 block text-sm text-gray-700">
+                                Register as admin
+                            </label>
+                        </div>
+                    )}
+
+                    {error && <p className="text-sm text-red-500">{error}</p>}
+
+                    {/* Register button */}
+                    <button
+                        type='submit'
+                        className='w-full p-3 mt-1 bg-blue-500 text-white rounded-md hover:bg-blue-600'
+                        disabled={loading}
+                    >
+                        {loading ? "Registering..." : "Register"}
+                    </button>
+                </form>
+
+                <div className='mt-4 text-center'>
+                    <p className='text-sm text-gray-600'>Already have an account? {' '} 
+                        <a href='/login' className='text-blue-500'>
+                            Login here
+                        </a>
+                    </p>
+                    {!isAdminRegistration ? (
+                        <p className='text-sm text-gray-600 mt-2'>
+                            Need an admin account? {' '}
+                            <a href='/register-admin' className='text-blue-500'>
+                                Register as admin
+                            </a>
+                        </p>
+                    ) : (
+                        <p className='text-sm text-gray-600 mt-2'>
+                            Need a user account? {' '}
+                            <a href='/register' className='text-blue-500'>
+                                Register as user
+                            </a>
+                        </p>
+                    )}
+                </div>
+            </div>
+        </div>
+    )
+}
+
+export default Register
