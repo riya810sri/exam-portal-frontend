@@ -31,9 +31,7 @@ import ExamResults from './pages/ExamResults.jsx'
 import ExamDashboard from './pages/ExamDashboard.jsx'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
-import CompletedExams from './pages/CompletedExam.jsx'
-import ScoreSummary from './pages/ScoreSummary.jsx'
-import UpcomingExams from './pages/UpcomingExams.jsx'
+
 
 // Routes that should not display header and footer
 const noHeaderFooterRoutes = ['/attend-exam'];
@@ -60,9 +58,7 @@ function AppContent() {
         <Route path="/admin/exams/:examId/add-question" element={<AddQuestionPage />} />
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/available-exams" element={<AvailableExams />} />
-        <Route path='/completed-exams' element={<CompletedExams />}/>
-        <Route path = 'score-summary' element={<ScoreSummary />}/>
-        <Route path='upcoming-exams' element={<UpcomingExams />}/>
+       
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
