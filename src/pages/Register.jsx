@@ -2,8 +2,8 @@ import React, { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import axios from 'axios'
 
-// Use relative URLs to leverage the proxy
-const API_PATH = '/api';
+// Use backend URL from environment or default to relative path
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const Register = () => {
     const [username, setUserName] = useState('')
@@ -44,29 +44,23 @@ const Register = () => {
             }
 
             console.log('Attempting registration with:', { email, username, isAdmin: isAdminRegistration || isAdmin });
-            console.log('Making API request to:', `${API_PATH}/auth/register`);
             
-            const response = await axios.post(`${API_PATH}/auth/register`, userData);
+            const response = await axios.post(`${API_BASE_URL}/api/auth/register`, userData);
             console.log('Registration response:', response.data);
 
-            if (response.data && response.data.message === "User registered successfully") {
+            if (response.data) {
                 alert(`${isAdminRegistration || isAdmin ? "Admin" : "User"} registration successful! Please login.`)
                 navigate('/login')
             } else {
-                setError(response.data?.message || 'Registration failed. Please try again.')
+                setError('Registration failed. Please try again.')
             }
         } catch (error) {
-            console.log("Error registering user:", error);
-            console.log("Error details:", {
-                message: error.message,
-                response: error.response?.data,
-                status: error.response?.status
-            });
+            console.error("Error registering user:", error);
             
             if (error.response?.status === 400) {
-                setError("Username or email already exists. Please try different credentials.");
+                setError(error.response.data.message || "Username or email already exists. Please try different credentials.");
             } else {
-                setError(error.response?.data?.message || 'Registration failed. Please try again.')
+                setError(error.response?.data?.message || 'Registration failed. Server error.');
             }
         } finally {
             setLoading(false)
@@ -74,9 +68,9 @@ const Register = () => {
     }
 
     return (
-        <div className='flex justify-center min-h-screen bg-gray-500'>
-            <div className='w-full max-w-md p-8 justify-center items-center m-4 space-y-4 bg-white rounded-lg shadow-md'>
-                <h2 className='text-2xl font-semibold text-center'>
+        <div className='flex justify-center items-center min-h-screen bg-gray-500 px-4 py-6 sm:px-0'>
+            <div className='w-full max-w-md p-4 sm:p-8 justify-center items-center space-y-4 bg-white rounded-lg shadow-md'>
+                <h2 className='text-xl sm:text-2xl font-semibold text-center mb-6'>
                     {isAdminRegistration ? 'Admin Registration' : 'User Registration'}
                 </h2>
 
@@ -90,7 +84,7 @@ const Register = () => {
                             value={username}
                             onChange={(e) => setUserName(e.target.value)}
                             required
-                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            className='w-full p-2 sm:p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm sm:text-base'
                             placeholder="Enter your username"
                         />
                     </div>
@@ -104,7 +98,7 @@ const Register = () => {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
-                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            className='w-full p-2 sm:p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm sm:text-base'
                             placeholder="Enter your email"
                         />
                     </div>
@@ -118,14 +112,14 @@ const Register = () => {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
-                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            className='w-full p-2 sm:p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm sm:text-base'
                             placeholder="Enter your password"
                         />
                     </div>
 
                     {/* Admin checkbox (only shown on regular register page) */}
                     {!isAdminRegistration && (
-                        <div className="flex items-center">
+                        <div className="flex items-center my-2">
                             <input
                                 type="checkbox"
                                 id="isAdmin"
@@ -133,41 +127,41 @@ const Register = () => {
                                 onChange={(e) => setIsAdmin(e.target.checked)}
                                 className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                             />
-                            <label htmlFor="isAdmin" className="ml-2 block text-sm text-gray-700">
+                            <label htmlFor="isAdmin" className="ml-2 block text-xs sm:text-sm text-gray-700">
                                 Register as admin
                             </label>
                         </div>
                     )}
 
-                    {error && <p className="text-sm text-red-500">{error}</p>}
+                    {error && <p className="text-xs sm:text-sm text-red-500">{error}</p>}
 
                     {/* Register button */}
                     <button
                         type='submit'
-                        className='w-full p-3 mt-1 bg-blue-500 text-white rounded-md hover:bg-blue-600'
+                        className='w-full p-2 sm:p-3 mt-4 bg-blue-500 text-white rounded-md hover:bg-blue-600 text-sm sm:text-base transition-colors duration-200'
                         disabled={loading}
                     >
                         {loading ? "Registering..." : "Register"}
                     </button>
                 </form>
 
-                <div className='mt-4 text-center'>
-                    <p className='text-sm text-gray-600'>Already have an account? {' '} 
-                        <a href='/login' className='text-blue-500'>
+                <div className='mt-6 text-center'>
+                    <p className='text-xs sm:text-sm text-gray-600'>Already have an account? {' '} 
+                        <a href='/login' className='text-blue-500 hover:underline'>
                             Login here
                         </a>
                     </p>
                     {!isAdminRegistration ? (
-                        <p className='text-sm text-gray-600 mt-2'>
+                        <p className='text-xs sm:text-sm text-gray-600 mt-2'>
                             Need an admin account? {' '}
-                            <a href='/register-admin' className='text-blue-500'>
+                            <a href='/register-admin' className='text-blue-500 hover:underline'>
                                 Register as admin
                             </a>
                         </p>
                     ) : (
-                        <p className='text-sm text-gray-600 mt-2'>
+                        <p className='text-xs sm:text-sm text-gray-600 mt-2'>
                             Need a user account? {' '}
-                            <a href='/register' className='text-blue-500'>
+                            <a href='/register' className='text-blue-500 hover:underline'>
                                 Register as user
                             </a>
                         </p>

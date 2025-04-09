@@ -2,15 +2,14 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 
-// Use relative URLs to leverage the proxy
-const API_PATH = '/api';
+// Use backend URL from environment or default to relative path
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const AdminRegister = () => {
     const [username, setUserName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')
-    const [success, setSuccess] = useState('')
     const [loading, setLoading] = useState(false)
     const navigate = useNavigate()
 
@@ -40,34 +39,23 @@ const AdminRegister = () => {
             }
 
             console.log('Attempting admin registration with:', { email, username, isAdmin: true });
-            console.log('Making API request to:', `${API_PATH}/auth/register`);
             
-            const response = await axios.post(`${API_PATH}/auth/register`, userData);
+            const response = await axios.post(`${API_BASE_URL}/api/auth/register`, userData);
             console.log('Registration response:', response.data);
 
-            if (response.data && response.data.message === "User registered successfully") {
-                // Verify if the created user has admin flag set
-                const createdUser = response.data.user;
-                console.log('Created user:', createdUser);
-                console.log('IsAdmin flag set:', createdUser.isAdmin);
-                
+            if (response.data) {
                 alert("Admin registration successful! Please login.")
                 navigate('/login')
             } else {
-                setError(response.data?.message || 'Registration failed. Please try again.')
+                setError('Registration failed. Please try again.')
             }
         } catch (error) {
-            console.log("Error registering admin:", error);
-            console.log("Error details:", {
-                message: error.message,
-                response: error.response?.data,
-                status: error.response?.status
-            });
+            console.error("Error registering admin:", error);
             
             if (error.response?.status === 400) {
-                setError("Username or email already exists. Please try different credentials.");
+                setError(error.response.data.message || "Username or email already exists. Please try different credentials.");
             } else {
-                setError(error.response?.data?.message || 'Registration failed. Please try again.')
+                setError(error.response?.data?.message || 'Registration failed. Server error.')
             }
         } finally {
             setLoading(false)
@@ -75,9 +63,9 @@ const AdminRegister = () => {
     }
 
     return (
-        <div className='flex justify-center min-h-screen bg-gray-600'>
-            <div className='w-full max-w-md p-8 justify-center items-center m-4 space-y-4 bg-white rounded-lg shadow-md'>
-                <h2 className='text-2xl font-semibold text-center'>Admin Registration</h2>
+        <div className='flex justify-center items-center min-h-screen bg-gray-600 px-4 py-6 sm:px-0'>
+            <div className='w-full max-w-md p-4 sm:p-8 justify-center items-center space-y-4 bg-white rounded-lg shadow-md'>
+                <h2 className='text-xl sm:text-2xl font-semibold text-center mb-6'>Admin Registration</h2>
 
                 <form onSubmit={handleSubmit} className='space-y-4'>
                     {/* Username */}
@@ -89,7 +77,7 @@ const AdminRegister = () => {
                             value={username}
                             onChange={(e) => setUserName(e.target.value)}
                             required
-                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            className='w-full p-2 sm:p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm sm:text-base'
                             placeholder="Enter admin username"
                         />
                     </div>
@@ -103,7 +91,7 @@ const AdminRegister = () => {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
-                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            className='w-full p-2 sm:p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm sm:text-base'
                             placeholder="Enter admin email"
                         />
                     </div>
@@ -117,33 +105,32 @@ const AdminRegister = () => {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
-                            className='w-full p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500'
+                            className='w-full p-2 sm:p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm sm:text-base'
                             placeholder="Enter admin password"
                         />
                     </div>
 
-                    {error && <p className="text-sm text-red-500">{error}</p>}
-                    {success && <p className="text-sm text-green-500">{success}</p>}
+                    {error && <p className="text-xs sm:text-sm text-red-500">{error}</p>}
 
                     {/* Register button */}
                     <button
                         type='submit'
-                        className='w-full p-3 mt-1 bg-purple-600 text-white rounded-md hover:bg-purple-700'
+                        className='w-full p-2 sm:p-3 mt-4 bg-purple-600 text-white rounded-md hover:bg-purple-700 text-sm sm:text-base transition-colors duration-200'
                         disabled={loading}
                     >
                         {loading ? "Registering Admin..." : "Register as Admin"}
                     </button>
                 </form>
 
-                <div className='mt-4 text-center'>
-                    <p className='text-sm text-gray-600'>Already have an account? {' '} 
-                        <a href='/login' className='text-blue-500'>
+                <div className='mt-6 text-center'>
+                    <p className='text-xs sm:text-sm text-gray-600'>Already have an account? {' '} 
+                        <a href='/login' className='text-blue-500 hover:underline'>
                             Login here
                         </a>
                     </p>
-                    <p className='text-sm text-gray-600 mt-2'>
+                    <p className='text-xs sm:text-sm text-gray-600 mt-2'>
                         Need a regular user account? {' '}
-                        <a href='/register' className='text-blue-500'>
+                        <a href='/register' className='text-blue-500 hover:underline'>
                             Register as user
                         </a>
                     </p>

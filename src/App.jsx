@@ -62,6 +62,7 @@ function AppContent() {
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/register-admin" element={<AdminRegister />} />
         
         {/* Protected user routes with the sidebar layout */}
         <Route path="/dashboard" element={
