@@ -117,21 +117,8 @@ const Register = () => {
                         />
                     </div>
 
-                    {/* Admin checkbox (only shown on regular register page) */}
-                    {!isAdminRegistration && (
-                        <div className="flex items-center my-2">
-                            <input
-                                type="checkbox"
-                                id="isAdmin"
-                                checked={isAdmin}
-                                onChange={(e) => setIsAdmin(e.target.checked)}
-                                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                            />
-                            <label htmlFor="isAdmin" className="ml-2 block text-xs sm:text-sm text-gray-700">
-                                Register as admin
-                            </label>
-                        </div>
-                    )}
+                 
+              
 
                     {error && <p className="text-xs sm:text-sm text-red-500">{error}</p>}
 
