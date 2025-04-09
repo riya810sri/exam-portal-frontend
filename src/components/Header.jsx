@@ -40,7 +40,7 @@ const userData = localStorage.getItem("user")
         <div className="flex justify-between items-center">
           {/* Logo */}
           <Link to="/" className="text-xl font-bold text-yellow-400">
-            Exam Portal
+           Techonquer
           </Link>
 
           {/* Mobile Menu Button */}
