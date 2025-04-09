@@ -138,21 +138,7 @@ const Register = () => {
                             Login here
                         </a>
                     </p>
-                    {!isAdminRegistration ? (
-                        <p className='text-xs sm:text-sm text-gray-600 mt-2'>
-                            Need an admin account? {' '}
-                            <a href='/register-admin' className='text-blue-500 hover:underline'>
-                                Register as admin
-                            </a>
-                        </p>
-                    ) : (
-                        <p className='text-xs sm:text-sm text-gray-600 mt-2'>
-                            Need a user account? {' '}
-                            <a href='/register' className='text-blue-500 hover:underline'>
-                                Register as user
-                            </a>
-                        </p>
-                    )}
+                   
                 </div>
             </div>
         </div>

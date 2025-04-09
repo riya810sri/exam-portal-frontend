@@ -107,12 +107,7 @@ const Login = () => {
                                 Register Here
                             </a>
                         </p>
-                        <p className='text-xs sm:text-sm text-gray-600 mt-2'>
-                            Need an admin account? {' '}
-                            <a href='/register-admin' className='text-blue-500 hover:underline'>
-                                Register as admin
-                            </a>
-                        </p>
+                       
                     </div>
                 </form>
             </div>
