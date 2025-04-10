@@ -31,7 +31,7 @@ const AvailableExams = () => {
     const fetchExams = async () => {
       try {
         setLoading(true);
-        const res = await axios.get('/api/exams');
+        const res = await axios.get('http://localhost:8000/api/exams');
         setExams(res.data);
       } catch (error) {
         console.error('Error fetching exams:', error);
@@ -56,7 +56,7 @@ const AvailableExams = () => {
   const handleDeleteExam = async (examId) => {
     try {
       setLoading(true);
-      await axios.delete(`/api/exams/${examId}`);
+      await axios.delete(`http://localhost:8000/api/exams/${examId}`);
       setExams(exams.filter(exam => exam._id !== examId));
     } catch (error) {
       console.error('Error deleting exam:', error);
@@ -94,8 +94,8 @@ const AvailableExams = () => {
         </Alert>
       )}
 
-      <Box sx={{ mb: 3 }}>
-        <TextField
+      <Box sx={{ mb: 3  , color:'white'}}>
+        {/* <TextField
           fullWidth
           variant="outlined"
           placeholder="Search exams..."
@@ -107,8 +107,37 @@ const AvailableExams = () => {
                 <Search />
               </InputAdornment>
             ),
-          }}
-        />
+          }} */}
+        {/* /> */}
+
+        <TextField
+  fullWidth
+  variant="outlined"
+  placeholder="Search exams..."
+  value={searchTerm}
+  onChange={handleSearchChange}
+  InputProps={{
+    startAdornment: (
+      <InputAdornment position="start">
+        <Search sx={{ color: 'white' }} /> {/* 👈 Change icon color */}
+      </InputAdornment>
+    ),
+    sx: {
+      color: 'white',             // 👈 Input text color
+      '& .MuiOutlinedInput-notchedOutline': {
+        borderColor: 'white',     // 👈 Border color
+      },
+      '&:hover .MuiOutlinedInput-notchedOutline': {
+        borderColor: '#ccc',      // 👈 Border on hover
+      },
+    },
+  }}
+  sx={{
+    input: { color: 'white' },    // 👈 Input text inside the box
+  }}
+/>
+
+
       </Box>
 
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>

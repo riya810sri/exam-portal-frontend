@@ -68,7 +68,7 @@ const Register = () => {
     }
 
     return (
-        <div className='flex justify-center items-center min-h-screen bg-gray-500 px-4 py-6 sm:px-0'>
+        <div className='flex justify-center items-center min-h-screen bg-gray-500 px-4 py-6 sm:px-0 text-black'>
             <div className='w-full max-w-md p-4 sm:p-8 justify-center items-center space-y-4 bg-white rounded-lg shadow-md'>
                 <h2 className='text-xl sm:text-2xl font-semibold text-center mb-6'>
                     {isAdminRegistration ? 'Admin Registration' : 'User Registration'}

@@ -131,7 +131,7 @@ const AdminDashboard = () => {
       </Grid>
 
       {/* Certificate Management Section */}
-      <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>
+      {/* <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ color: '#0d47a1', fontSize: {xs: '1.2rem', sm: '1.5rem'} }}>
           Certificate Management
         </Typography>
@@ -148,7 +148,7 @@ const AdminDashboard = () => {
         >
           Generate New Certificate
         </Button>
-      </Paper>
+      </Paper> */}
 
       {/* Exam Management Section */}
       <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>
