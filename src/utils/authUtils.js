@@ -16,7 +16,12 @@ export const getCurrentUser = () => {
 
 // Check if a user is authenticated
 export const isAuthenticated = () => {
-  return !!localStorage.getItem('sessionId');
+  // First check for sessionId, then fall back to token if needed
+  const sessionId = localStorage.getItem('sessionId');
+  if (sessionId) return true;
+  
+  // For compatibility with any code that might be using token
+  return !!localStorage.getItem('token');
 };
 
 // Check if a user is an admin
@@ -47,9 +52,11 @@ export const debugAuthStatus = () => {
   
   try {
     const sessionId = localStorage.getItem('sessionId');
+    const token = localStorage.getItem('token');
     const userJson = localStorage.getItem('user');
     
     console.log('sessionId exists:', !!sessionId);
+    console.log('token exists:', !!token);
     console.log('user data exists:', !!userJson);
     
     if (userJson) {

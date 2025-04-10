@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 
 const Header = () => {
@@ -7,23 +7,38 @@ const Header = () => {
   const [username, setUsername] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const checkAuth = () => {
+    const userData = localStorage.getItem("user");
+    const sessionId = localStorage.getItem("sessionId");
+    
+    if (userData && sessionId) {
+      try {
+        const user = JSON.parse(userData);
+        setIsLoggedIn(true);
+        setUsername(user.username || "User");
+        setIsAdmin(user.isAdmin === true);
+      } catch (err) {
+        console.error("Error parsing user data:", err);
+        setIsLoggedIn(false);
+      }
+    } else {
+      setIsLoggedIn(false);
+      setIsAdmin(false);
+      setUsername("");
+    }
+  };
 
   useEffect(() => {
-    // const userData = localStorage.getItem("user");
-const userData = localStorage.getItem("user")
-    if (userData) {
-      const user = JSON.parse(userData);
-      setIsLoggedIn(true);
-      setUsername(user.username || "User");
-      setIsAdmin(user.isAdmin === true); // 🔥 Here!
-    }
-  }, []);
-
+    checkAuth();
+  }, [location.pathname]); // Re-check auth when route changes
 
   const handleLogout = () => {
     localStorage.removeItem("user");
     localStorage.removeItem("isAdmin");
-    localStorage.removeItem("token");
+    localStorage.removeItem("token"); // For compatibility
+    localStorage.removeItem("sessionId");
     setIsLoggedIn(false);
     setIsAdmin(false);
     setUsername("");

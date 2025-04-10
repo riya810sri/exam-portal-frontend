@@ -47,6 +47,11 @@ const CreateRole = () => {
       
       // Reset form
       setRoleData({ id: '', name: '', description: '' });
+      
+      // Redirect to assign role page after a short delay to show success message
+      setTimeout(() => {
+        navigate('/assign-role');
+      }, 1500);
     } catch (err) {
       if (err.message === 'Please login to perform this action') {
         navigate('/login');

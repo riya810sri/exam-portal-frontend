@@ -28,15 +28,16 @@ const Login = () => {
                 throw new Error("Invalid response from server");
             }
     
-            // Store user data and token
-            localStorage.setItem("token", sessionId);
+            // Store user data and token (with sessionId as primary)
+            localStorage.setItem("sessionId", sessionId);
+            localStorage.setItem("token", sessionId); // For compatibility with any code using token
             localStorage.setItem('user', JSON.stringify(user));
             
-            // Navigate based on user role
+            // Force redirect with replace to ensure complete navigation
             if (user.isAdmin === true) {
-                navigate('/admin');
+                navigate('/admin', { replace: true });
             } else {
-                navigate('/dashboard');
+                navigate('/dashboard', { replace: true });
             }
             
         } catch (err) {

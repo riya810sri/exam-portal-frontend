@@ -4,13 +4,19 @@ import { Navigate } from 'react-router-dom';
 const ProtectedRoute = ({ children }) => {
   const sessionId = localStorage.getItem('sessionId');
   
-  if (!sessionId) {
-    // Redirect to login if no sessionId found
-    return <Navigate to="/login" replace />;
+  // First check sessionId
+  if (sessionId) {
+    return children;
   }
-
-  // Render the protected component if authenticated
-  return children;
+  
+  // Fallback to token for compatibility
+  const token = localStorage.getItem('token');
+  if (token) {
+    return children;
+  }
+  
+  // No authentication found, redirect to login
+  return <Navigate to="/login" replace />;
 };
 
 export default ProtectedRoute; 
