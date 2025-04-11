@@ -12,7 +12,7 @@ const Home = () => {
 
       {/* Call-to-Action Buttons */}
       <div className="mt-6 flex gap-4">
-        <Link to="/register" className="bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700">
+        <Link to="/dashboard" className="bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700">
           Get Started
         </Link>
         <Link to="/about" className="bg-gray-800 text-white px-6 py-3 rounded-lg font-semibold hover:bg-gray-700">
