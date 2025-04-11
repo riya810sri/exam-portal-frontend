@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect} from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
@@ -53,7 +53,18 @@ const Login = () => {
             setLoading(false);
         }
     };
-    
+    useEffect(() => {
+    const sessionId = localStorage.getItem('sessionId');
+    const user = JSON.parse(localStorage.getItem('user'));
+
+    if (sessionId && user) {
+        if (user.isAdmin === true) {
+            navigate('/admin', { replace: true });
+        } else {
+            navigate('/dashboard', { replace: true });
+        }
+    }
+}, [navigate]);
 
     return (
         <div className='flex justify-center items-center min-h-screen bg-gray-700 px-4 py-6 sm:px-0 text-black'>
