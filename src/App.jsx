@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from 'react-router-dom'
+import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Header from './components/Header.jsx'
 import Footer from './components/Footer.jsx'
 import Home from './pages/Home.jsx'
@@ -8,7 +8,6 @@ import ExamList from './pages/ExamList.jsx'
 import ExamDetails from './pages/ExamDetails.jsx'
 import About from './pages/About.jsx'
 import Register from './pages/Register.jsx'
-import AdminRegister from './pages/AdminRegister.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import MyCourses from './pages/MyCourses.jsx'
 import AllCourses from './pages/AllCourses.jsx'
@@ -26,7 +25,6 @@ import CheckRole from './pages/CheckRole.jsx'
 import QuestionForm from './pages/QuestionForm.jsx'
 import QuestionList from './pages/QuestionList.jsx'
 import AvailableExams from './pages/AvailableExams.jsx'
-import AttendExam from './pages/AttendExam.jsx'
 import ExamResults from './pages/ExamResults.jsx'
 import ExamDashboard from './pages/ExamDashboard.jsx'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
@@ -39,11 +37,45 @@ const noHeaderFooterRoutes = ['/attend-exam'];
 // AppContent component to handle conditional rendering
 function AppContent() {
   const location = useLocation();
-  
+   const navigate = useNavigate()
   // Check if current path matches any route that should not have header/footer
   const shouldShowHeaderFooter = !noHeaderFooterRoutes.some(route => 
     location.pathname.startsWith(route)
   );
+
+ // Function to check if the token has expired
+ const checkSessionExpiry = () => {
+  const sessionId = localStorage.getItem("sessionId");
+  const expiryTime = localStorage.getItem("expiryTime");
+
+  if (sessionId && expiryTime) {
+    const currentTime = Date.now();
+    if (currentTime > expiryTime) {
+      // Token expired, logout user
+      localStorage.removeItem("sessionId");
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      localStorage.removeItem("expiryTime");
+
+      // Redirect to login
+      navigate("/login");
+    }
+  }
+};
+
+useEffect(() => {
+  checkSessionExpiry(); // Check session expiry on page load
+
+  // Optionally, you can also check for session expiry at regular intervals
+  const intervalId = setInterval(() => {
+    checkSessionExpiry();
+  }, 10000); // Check every 10 seconds
+
+  // Clean up the interval on component unmount
+  return () => clearInterval(intervalId);
+}, [navigate]);
+
+
   
   return (
     <>
@@ -54,7 +86,6 @@ function AppContent() {
         <Route path="/exam/:id" element={<ExamDetails />}/>
 
         <Route path="/exam/:examId/add-question" element={<QuestionForm />} />
-        {/* // <Route path="/exam/:examId/questions" element={<QuestionList />} />  */}
         <Route path="/admin/exams/:examId/add-question" element={<AddQuestionPage />} />
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/available-exams" element={<AvailableExams />} />
@@ -62,7 +93,7 @@ function AppContent() {
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/register-admin" element={<AdminRegister />} />
+        
         
         {/* Protected user routes with the sidebar layout */}
         <Route path="/dashboard" element={

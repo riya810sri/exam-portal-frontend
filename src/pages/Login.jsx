@@ -27,12 +27,16 @@ const Login = () => {
             if (!user || !sessionId) {
                 throw new Error("Invalid response from server");
             }
-    
+            const expiryTime = Date.now() + 3600000;
+            //  // 1 hour from now
+
+            // const expiryTime = Date.now() + 600000;  // 10 minutes in milliseconds
+
             // Store user data and token (with sessionId as primary)
             localStorage.setItem("sessionId", sessionId);
-            localStorage.setItem("token", sessionId); // For compatibility with any code using token
+            localStorage.setItem("token", sessionId); 
             localStorage.setItem('user', JSON.stringify(user));
-            
+            localStorage.setItem("expiryTime", expiryTime);
             // Force redirect with replace to ensure complete navigation
             if (user.isAdmin === true) {
                 navigate('/admin', { replace: true });

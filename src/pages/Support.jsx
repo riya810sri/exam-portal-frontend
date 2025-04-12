@@ -10,7 +10,7 @@ const Support = () => {
           <ul className="space-y-6 list-disc pl-6">
             <li>
               <span>For lab assistance and lab extensions, email: </span>
-              <span className="text-blue-400">support@cyberwarfare.live</span>
+              <span className="text-blue-400">Info@techonquer.org</span>
             </li>
             <li>
               <span>Support hours: Mon-Fri, 10:00 AM - 7:00 PM IST (weekends may have slower response)</span>
