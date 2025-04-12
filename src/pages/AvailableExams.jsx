@@ -10,12 +10,15 @@ import {
   Alert,
   CircularProgress,
   TextField,
-  InputAdornment
+  InputAdornment,
+  Button
 } from '@mui/material';
 import { Search } from '@mui/icons-material';
 import ExamCard from '../components/ExamCard';
+import { useNavigate } from 'react-router-dom';
 
 const AvailableExams = () => {
+  const navigate = useNavigate()
   const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -93,23 +96,11 @@ const AvailableExams = () => {
           {error}
         </Alert>
       )}
+    <Button variant="contained" color="primary" sx={{mb:3}} onClick={() => navigate('/exam-dashboard')}>
+  Back to Exam Dashboard
+    </Button>
 
       <Box sx={{ mb: 3  , color:'white'}}>
-        {/* <TextField
-          fullWidth
-          variant="outlined"
-          placeholder="Search exams..."
-          value={searchTerm}
-          onChange={handleSearchChange}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <Search />
-              </InputAdornment>
-            ),
-          }} */}
-        {/* /> */}
-
         <TextField
   fullWidth
   variant="outlined"
@@ -136,7 +127,6 @@ const AvailableExams = () => {
     input: { color: 'white' },    // 👈 Input text inside the box
   }}
 />
-
 
       </Box>
 

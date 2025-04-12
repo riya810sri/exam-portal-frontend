@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 
 // Use backend URL from environment or default to relative path
@@ -9,15 +9,20 @@ const Register = () => {
     const [username, setUserName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
-    const [isAdmin, setIsAdmin] = useState(false)
+    
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
     const navigate = useNavigate()
-    const location = useLocation()
+   
 
-    // Check if this is admin registration page
-    const isAdminRegistration = location.pathname === '/register-admin'
 
+    const isAuthenticated = !!localStorage.getItem('token'); // or check user object
+    if (isAuthenticated) {
+        navigate('/exam-dashboard');
+        return null; 
+      }
+      
+    
     const handleSubmit = async (e) => {
         e.preventDefault()
         setLoading(true)
@@ -40,19 +45,17 @@ const Register = () => {
                 username,
                 email,
                 password,
-                isAdmin: isAdminRegistration || isAdmin
             }
 
-            console.log('Attempting registration with:', { email, username, isAdmin: isAdminRegistration || isAdmin });
             
             const response = await axios.post(`${API_BASE_URL}/api/auth/register`, userData);
             console.log('Registration response:', response.data);
 
             if (response.data) {
-                alert(`${isAdminRegistration || isAdmin ? "Admin" : "User"} registration successful! Please login.`)
-                navigate('/login')
+                alert("Registration successful! Please login.");
+                navigate('/login');
             } else {
-                setError('Registration failed. Please try again.')
+                setError('Registration failed. Please try again.');
             }
         } catch (error) {
             console.error("Error registering user:", error);
@@ -70,8 +73,8 @@ const Register = () => {
     return (
         <div className='flex justify-center items-center min-h-screen bg-gray-500 px-4 py-6 sm:px-0 text-black'>
             <div className='w-full max-w-md p-4 sm:p-8 justify-center items-center space-y-4 bg-white rounded-lg shadow-md'>
-                <h2 className='text-xl sm:text-2xl font-semibold text-center mb-6'>
-                    {isAdminRegistration ? 'Admin Registration' : 'User Registration'}
+            <h2 className='text-xl sm:text-2xl font-semibold text-center mb-6'>
+                    User Registration
                 </h2>
 
                 <form onSubmit={handleSubmit} className='space-y-4'>
@@ -146,3 +149,5 @@ const Register = () => {
 }
 
 export default Register
+
+
