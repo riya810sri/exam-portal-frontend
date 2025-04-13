@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 import {
   Container,
   Paper,
@@ -78,7 +79,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.get(`/api/exam-attendance/${examId}/status`, {
+      const response = await axios.get(`${API_BASE_URL}/api/exam-attendance/${examId}/status`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
