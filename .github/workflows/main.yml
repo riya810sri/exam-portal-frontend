@@ -2,7 +2,7 @@ name: FTP Upload
 
 on:
   push:
-    branches: [main]
+    branches: [master]
 
 jobs:
   ftp:
