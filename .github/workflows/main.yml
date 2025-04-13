@@ -12,7 +12,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Create test.txt with success
-      run: echo "success" > test.txt
+      run: mkdir -p dist && echo "success" > dist/test.txt
 
     - name: Upload test.txt via FTP
       uses: SamKirkland/FTP-Deploy-Action@v4.3.4
@@ -20,6 +20,6 @@ jobs:
         server: ${{ secrets.FTP_SERVER }}
         username: ${{ secrets.FTP_USERNAME }}
         password: ${{ secrets.FTP_PASSWORD }}
-        local-dir: ./
+        local-dir: ${{ secrets.LOCAL_DIR }}
         server-dir: ${{ secrets.DIR }}
         dangerous-clean-slate: false
