@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 import {
   Container,
   Typography,
@@ -56,7 +57,7 @@ const CreateExam = () => {
     e.preventDefault();
     try {
       setLoading(true);
-      const response = await axios.post('http://localhost:8000/api/exams/', examData);
+      const response = await axios.post(`${API_BASE_URL}/api/exams/`, examData);
       console.log('Exam created successfully:', response.data);
       alert('Exam created successfully!');
       navigate('/exam-dashboard');

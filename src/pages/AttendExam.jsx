@@ -119,7 +119,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.get(`/api/exam-attendance/${examId}/attend`, {
+      const response = await axios.get(`${API_BASE_URL}/api/exam-attendance/${examId}/attend`, {
         params: { page },
         headers: {
           'Authorization': `Bearer ${token}`
@@ -181,7 +181,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.post(`/api/exam-attendance/${examId}/submit-answer`, {
+      const response = await axios.post(`${API_BASE_URL}/api/exam-attendance/${examId}/submit-answer`, {
         questionId: currentQuestion._id,
         selectedAnswer
       }, {
@@ -230,7 +230,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.post(`/api/exam-attendance/${examId}/complete`, {}, {
+      const response = await axios.post(`${API_BASE_URL}/api/exam-attendance/${examId}/complete`, {}, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -266,7 +266,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.get(`/api/exam-attendance/${examId}/result`, {
+      const response = await axios.get(`${API_BASE_URL}/api/exam-attendance/${examId}/result`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }

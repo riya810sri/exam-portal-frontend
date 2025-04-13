@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 import {
   Container,
   Typography,
@@ -34,7 +35,7 @@ const AvailableExams = () => {
     const fetchExams = async () => {
       try {
         setLoading(true);
-        const res = await axios.get('http://localhost:8000/api/exams');
+        const res = await axios.get(`${API_BASE_URL}/api/exams`);
         setExams(res.data);
       } catch (error) {
         console.error('Error fetching exams:', error);
@@ -59,7 +60,7 @@ const AvailableExams = () => {
   const handleDeleteExam = async (examId) => {
     try {
       setLoading(true);
-      await axios.delete(`http://localhost:8000/api/exams/${examId}`);
+      await axios.delete(`${API_BASE_URL}/api/exams/${examId}`);
       setExams(exams.filter(exam => exam._id !== examId));
     } catch (error) {
       console.error('Error deleting exam:', error);
