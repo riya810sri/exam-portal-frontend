@@ -57,7 +57,13 @@ const CreateExam = () => {
     e.preventDefault();
     try {
       setLoading(true);
-      const response = await axios.post(`${API_BASE_URL}/api/exams/`, examData);
+      const token = localStorage.getItem('token'); 
+      const response = await axios.post(`${API_BASE_URL}/api/exams/`, examData,      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+);
       console.log('Exam created successfully:', response.data);
       alert('Exam created successfully!');
       navigate('/exam-dashboard');
