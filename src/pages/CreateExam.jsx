@@ -55,6 +55,15 @@ const CreateExam = () => {
   
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!examData.startDate || !examData.endDate) {
+      setError('Start Date and End Date are required.');
+      return;
+    }
+    if (new Date(examData.endDate) < new Date(examData.startDate)) {
+      setError('End Date must be after Start Date.');
+      return;
+    }
+
     try {
       setLoading(true);
       const token = localStorage.getItem('token'); 
@@ -131,6 +140,35 @@ const CreateExam = () => {
                 inputProps={{ min: 5 }}
               />
             </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <TextField
+                name="startDate"
+                label="Start Date"
+                type="date"
+                value={examData.startDate}
+                onChange={handleChange}
+                fullWidth
+                required
+                InputLabelProps={{ shrink: true }}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <TextField
+                name="endDate"
+                label="End Date"
+                type="date"
+                value={examData.endDate}
+                onChange={handleChange}
+                fullWidth
+                required
+                InputLabelProps={{ shrink: true }}
+              />
+            </Grid>
+
+
+
             <Grid item xs={12}>
               <Button
                 type="submit"
