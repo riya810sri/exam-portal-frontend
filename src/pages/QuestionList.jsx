@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import axios from "axios";
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const QuestionList = () => {
   const { examId } = useParams();
@@ -23,7 +24,7 @@ const QuestionList = () => {
       }
 
       const response = await axios.get(
-        `http://localhost:8000/api/exam-attendance/${examId}/attend`,
+        `${API_BASE_URL}/api/exam-attendance/${examId}/attend`,
         {
           headers: {
             'Authorization': token
@@ -42,7 +43,7 @@ const QuestionList = () => {
     try {
       setLoading(true);
       console.log(`Fetching questions for exam ID: ${examId}`);
-      const response = await axios.get(`http://localhost:8000/api/questions/${examId}`);
+      const response = await axios.get(`${API_BASE_URL}/api/questions/${examId}`);
       console.log("Questions data:", response.data);
       setQuestions(response.data);
     } catch (error) {
@@ -61,7 +62,7 @@ const QuestionList = () => {
 
   const handleDelete = async (id) => {
     try {
-      await axios.delete(`http://localhost:8000/api/questions/${id}`);
+      await axios.delete(`${API_BASE_URL}/api/questions/${id}`);
       setQuestions((prev) => prev.filter((q) => q._id !== id));
       alert("Question deleted successfully!");
     } catch (error) {
@@ -101,7 +102,7 @@ const QuestionList = () => {
 
         // First, complete the exam
         const completeResponse = await axios.post(
-          `http://localhost:8000/api/exam-attendance/${examId}/complete`,
+          `${API_BASE_URL}/api/exam-attendance/${examId}/complete`,
           {
             answers: userAnswers
           },
@@ -137,12 +138,12 @@ const QuestionList = () => {
   if (loading) return <p className="text-center">Loading...</p>;
 
   return (
-    <div className="max-w-3xl mx-auto p-6 bg-white rounded-lg shadow-lg">
-      <h2 className="text-xl font-bold mb-4">Exam Questions</h2>
+    <div className="max-w-3xl mx-auto p-6 bg-gray-900 text-black rounded-lg shadow-lg">
+      <h2 className="text-xl font-bold mb-4 text-white">Exam Questions</h2>
 
       {isAdmin ? (
         <>
-          <div className="mb-4 text-right">
+          <div className="mb-4 text-right ">
             <button
               onClick={handleAddQuestion}
               className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"

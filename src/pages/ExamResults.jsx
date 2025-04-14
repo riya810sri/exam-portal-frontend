@@ -25,10 +25,11 @@ import {
   Score
 } from '@mui/icons-material';
 
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
+
 const ExamResults = () => {
   const { examId } = useParams();
   const navigate = useNavigate();
-
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -45,7 +46,7 @@ const ExamResults = () => {
           return;
         }
 
-        const response = await axios.get(`http://localhost:8000/api/exam-attendance/${examId}/result`, {
+        const response = await axios.get(`${API_BASE_URL}/api/exam-attendance/${examId}/result`, {
           headers: { 'Authorization': token }
         });
 
@@ -171,8 +172,7 @@ const ExamResults = () => {
 
           <Typography variant="subtitle1" gutterBottom>
             <AccessTime fontSize="small" sx={{ mr: 1, verticalAlign: 'middle' }} />
-            Time taken: {/* You can calculate this using startTime and endTime */}
-            {Math.ceil((new Date(result.endTime) - new Date(result.startTime)) / 60000)} minutes
+            Time taken: {Math.ceil((new Date(result.endTime) - new Date(result.startTime)) / 60000)} minutes
           </Typography>
         </Box>
 
@@ -198,7 +198,7 @@ const ExamResults = () => {
                   Question {index + 1}: {question.question}
                 </Typography>
 
-                <Typography variant="body1" gutterBottom>
+                {/* <Typography variant="body1" gutterBottom>
                   Your answer: {question.userAnswer}
                 </Typography>
 
@@ -206,7 +206,7 @@ const ExamResults = () => {
                   <Typography variant="body1" color="success.main" gutterBottom>
                     Correct answer: {question.correctAnswer}
                   </Typography>
-                )}
+                )} */}
 
                 <Box sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
                   {question.isCorrect ? (
@@ -235,3 +235,4 @@ const ExamResults = () => {
 };
 
 export default ExamResults;
+

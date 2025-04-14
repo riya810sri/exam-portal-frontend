@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams ,useNavigate} from "react-router-dom";
 import axios from "axios";
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const ExamDetails = () => {
 //   const { id } = useParams();
@@ -25,7 +26,7 @@ const ExamDetails = () => {
     const fetchExamDetails = async () => {
       try {
         setLoading(true);
-        const response = await axios.get(`/api/exams/${id}`);
+        const response = await axios.get(`${API_BASE_URL}/api/exams/${id}`);
         setExam(response.data);
       } catch (error) {
         console.error('Error fetching exam details:', error);
@@ -42,7 +43,7 @@ const ExamDetails = () => {
 
 
   return (
-    <div className="max-w-2xl mx-auto mt-10 p-5 bg-white shadow-lg rounded-lg">
+    <div className="max-w-2xl mx-auto mt-10 p-5 bg-gray-900 shadow-lg rounded-lg">
       <h2 className="text-2xl font-bold">{exam.title}</h2>
       <p className="text-gray-600">{exam.description}</p>
       <p className="text-sm text-gray-500">Duration: {exam.duration} minutes</p>

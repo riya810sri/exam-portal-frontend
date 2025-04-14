@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 import {
   Container,
   Typography,
@@ -58,7 +59,7 @@ const handleDetailsClick = (label) => {
     const fetchExams = async () => {
       setLoading(true);
       try {
-        const response = await fetch("http://localhost:8000/api/exams", {
+        const response = await fetch(`${API_BASE_URL}/api/exams`, {
           headers: {
             Authorization: `Bearer ${user?.token}`
           }
@@ -96,7 +97,7 @@ const handleDetailsClick = (label) => {
 
   const handleDeleteExam = async (examId) => {
     try {
-      const res = await fetch(`http://localhost:8000/api/exams/${examId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/exams/${examId}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${user?.token}`

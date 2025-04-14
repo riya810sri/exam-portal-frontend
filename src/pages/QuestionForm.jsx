@@ -2,18 +2,19 @@ import { useParams } from 'react-router-dom';
 import { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const QuestionForm = () => {
   const { examId } = useParams(); // ✅ Gets examId from URL
- 
-
+  const navigate = useNavigate();
+const [questions, setQuestions] = useState([])
   const [question, setQuestion] = useState({
     type: "MCQ",
     questionText: "",
     options: [""],
     correctAnswer: "",
   });
-  const navigate = useNavigate();
+  
 
   const handleChange = (e) => {
     setQuestion({ ...question, [e.target.name]: e.target.value });
@@ -37,15 +38,14 @@ const QuestionForm = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await axios.post("http://localhost:8000/api/questions/", {
+      await axios.post(`${API_BASE_URL}/api/questions/`, {
         examId : examId,
         questions: [question],
         type: question.type,
         questionText: question.questionText,
         options: question.options,
         correctAnswer: question.correctAnswer
-        // examId: examId,
-        // questions: [question],
+      
       });
       navigate(`/exam/${examId}/questions`);
     } catch (error) {
@@ -53,15 +53,46 @@ const QuestionForm = () => {
     }
   };
 
+
+  const handleAddQuestion = async (e) => {
+    e.preventDefault();
+    if (questions.length >= 100) return alert("You can't add more than 100 questions!");
+
+    try {
+      await axios.post(`${API_BASE_URL}/api/questions/`, {
+        examId,
+        questions: [question],
+        type: question.type,
+        questionText: question.questionText,
+        options: question.options,
+        correctAnswer: question.correctAnswer,
+      });
+
+      setQuestions([...questions, question]); // track locally too if needed
+      setQuestion({
+        type: 'MCQ',
+        questionText: '',
+        options: [''],
+        correctAnswer: '',
+      });
+    } catch (error) {
+      console.error('Error creating question:', error);
+    }
+  };
+
+  const handleDone = () => {
+    navigate(`/exam/${examId}/questions`);
+  };
+
   return (
-    <div className="max-w-md mx-auto p-6 bg-white rounded-lg shadow-lg mt-6">
+    <div className="max-w-md mx-auto p-6 bg-gray-900 rounded-lg shadow-lg mt-6">
       <h2 className="text-xl font-bold mb-4">Add a Question</h2>
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleAddQuestion}>
         <select
           name="type"
           value={question.type}
           onChange={handleChange}
-          className="w-full p-2 border rounded mb-3"
+          className="w-full p-2 border rounded mb-3 bg-gray-900 text-white"
         >
           <option value="MCQ">MCQ</option>
           <option value="ShortAnswer">Short Answer</option>
@@ -92,7 +123,7 @@ const QuestionForm = () => {
                 <button
                   type="button"
                   onClick={() => removeOption(index)}
-                  className="ml-2 text-red-500"
+                  className="ml-2 text-white"
                 >
                   ✖
                 </button>
@@ -114,6 +145,21 @@ const QuestionForm = () => {
           required
         />
 
+<button
+          type="submit"
+          className={`w-full bg-blue-500 text-white p-2 rounded ${questions.length >= 100 && 'opacity-50 cursor-not-allowed'}`}
+          disabled={questions.length >= 100}
+        >
+          ➕ Submit this Question
+        </button>
+
+        <button
+          type="button"
+          onClick={handleDone}
+          className="mt-4 w-full bg-green-500 text-white p-2 rounded hover:bg-green-600"
+        >
+          ✅ Done Adding Questions
+        </button>
         <button type="submit" className="w-full bg-blue-500 text-white p-2 rounded" >
           Submit
         </button>
