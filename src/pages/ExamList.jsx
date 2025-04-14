@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const ExamList = () => {
   const [exams, setExams] = useState([]);
@@ -11,7 +12,7 @@ const ExamList = () => {
     const fetchExams = async () => {
       try {
         setLoading(true);
-        const response = await axios.get("/api/exams");
+        const response = await axios.get(`${API_BASE_URL}/api/exams`);
         setExams(response.data);
       } catch (error) {
         console.error('Error fetching exams:', error);
