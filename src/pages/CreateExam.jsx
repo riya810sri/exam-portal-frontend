@@ -17,6 +17,8 @@ import {
   FormHelperText,
   Alert
 } from '@mui/material';
+import { apiRequest } from '../config/api';
+import { EndPOINTS } from '../config/endpoints';
 
 const CreateExam = () => {
   const navigate = useNavigate();
@@ -55,25 +57,26 @@ const CreateExam = () => {
   
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!examData.startDate || !examData.endDate) {
-      setError('Start Date and End Date are required.');
-      return;
-    }
-    if (new Date(examData.endDate) < new Date(examData.startDate)) {
-      setError('End Date must be after Start Date.');
-      return;
-    }
+   
 
     try {
       setLoading(true);
       const token = localStorage.getItem('token'); 
       console.log("Token from create exam ",token )
-      const response = await axios.post(`${API_BASE_URL}/api/exams/`, examData,      {
-        headers: {
+      // const response = await axios.post(`${API_BASE_URL}/api/exams/`, examData,      {
+      //   headers: {
+      //     Authorization: `Bearer ${token}`,
+      //   },
+      // }
+// );
+
+      const response = await apiRequest(EndPOINTS.CREATEEXAM , examData , {
+        
+        headers : {
           Authorization: `Bearer ${token}`,
-        },
-      }
-);
+        }
+        
+      })
      
       
       console.log('Exam created successfully:', response.data);
@@ -141,31 +144,6 @@ const CreateExam = () => {
               />
             </Grid>
 
-            <Grid item xs={12} sm={6}>
-              <TextField
-                name="startDate"
-                label="Start Date"
-                type="date"
-                value={examData.startDate}
-                onChange={handleChange}
-                fullWidth
-                required
-                InputLabelProps={{ shrink: true }}
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <TextField
-                name="endDate"
-                label="End Date"
-                type="date"
-                value={examData.endDate}
-                onChange={handleChange}
-                fullWidth
-                required
-                InputLabelProps={{ shrink: true }}
-              />
-            </Grid>
 
 
 

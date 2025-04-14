@@ -11,5 +11,10 @@ export const EndPOINTS = {
     LOGIN :{
         url : `${API_BASE_URL}/api/auth/login`,
         method:Methods.POST
+    },
+
+    CREATEEXAM :{
+        url : `${API_BASE_URL}/api/exams`,
+        method : Methods.POST
     }
 }
