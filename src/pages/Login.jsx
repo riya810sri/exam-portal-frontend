@@ -1,9 +1,11 @@
 import React, { useState, useEffect} from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { apiRequest } from '../config/api';
+import { EndPOINTS } from '../config/endpoints';
 
 // Use backend URL from environment or default to relative path
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
+// const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const Login = () => {
     const [email, setEmail] = useState('');
@@ -18,11 +20,13 @@ const Login = () => {
         setError('');
         
         try {
-            const response = await axios.post(`${API_BASE_URL}/api/auth/login`, { email, password });
+            const response = await apiRequest(EndPOINTS.LOGIN , {
+                email ,password
+            })
     
-            console.log("Login response:", response.data);
+            console.log("Login response:", response);
     
-            const { sessionId, user } = response.data;
+            const { sessionId, user } = response;
     
             if (!user || !sessionId) {
                 throw new Error("Invalid response from server");
