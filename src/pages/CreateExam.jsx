@@ -65,13 +65,14 @@ const CreateExam = () => {
         },
       }
 );
-      console.log("Base url from exam ",API_BASE_URL);
+     
       
       console.log('Exam created successfully:', response.data);
       alert('Exam created successfully!');
       navigate('/exam-dashboard');
     } catch (error) {
       console.log("Error from create exam ",error)
+      console.log("Base url from exam ",API_BASE_URL);
       console.error('Error creating exam:', error);
       setError('Failed to create exam. Please try again later.');
     } finally {
