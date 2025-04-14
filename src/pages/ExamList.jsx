@@ -13,7 +13,8 @@ const ExamList = () => {
       try {
         setLoading(true);
         const response = await axios.get(`${API_BASE_URL}/api/exams`);
-        setExams(response.data);
+        console.log("Exams Response: ", response.data);
+        setExams(response.data || []);
       } catch (error) {
         console.error('Error fetching exams:', error);
         setError('Failed to load exams. Please try again later.');
