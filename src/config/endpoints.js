@@ -12,9 +12,34 @@ export const EndPOINTS = {
         url : `${API_BASE_URL}/api/auth/login`,
         method:Methods.POST
     },
-
+    REGISTER:{
+        url : `${API_BASE_URL}/api/auth/register`,
+        method : Methods.POST
+    },
     CREATEEXAM :{
         url : `${API_BASE_URL}/api/exams`,
         method : Methods.POST
-    }
+    },
+    examAttendence : (examId) => ({
+        url : `${API_BASE_URL}/api/exam-attendance/${examId}/status`,
+        method:Methods.GET
+    }),
+    questionFetch: (examId) => ({
+        url:`${API_BASE_URL}/api/exam-attendance/${examId}/attend`,
+        method:Methods.GET
+    }),
+    answerSubmit : (examId) => ( {
+        url:`${API_BASE_URL}/api/exam-attendance/${examId}/submit-answer`,
+        method:Methods.POST
+    }),
+    completeExam: (examId) => ({
+        url:`${API_BASE_URL}/api/exam-attendance/${examId}/complete`,
+        method:Methods.POST
+    }),
+    examResult:(examId) => ({
+        url:`${API_BASE_URL}/api/exam-attendance/${examId}/result`,
+        method:Methods.GET
+    }),
+    
+    
 }

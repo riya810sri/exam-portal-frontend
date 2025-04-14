@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
+
 import {
   Container,
   Paper,
@@ -26,6 +26,8 @@ import {
   ArrowForward,
   Done
 } from '@mui/icons-material';
+import { apiRequest } from '../config/api';
+import { EndPOINTS } from '../config/endpoints';
 
 const AttendExam = () => {
   const { examId } = useParams();
@@ -79,7 +81,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.get(`${API_BASE_URL}/api/exam-attendance/${examId}/status`, {
+      const response = await apiRequest(EndPOINTS.examAttendence(examId), {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -119,7 +121,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.get(`${API_BASE_URL}/api/exam-attendance/${examId}/attend`, {
+      const response = await apiRequest(EndPOINTS.questionFetch(examId), {
         params: { page },
         headers: {
           'Authorization': `Bearer ${token}`
@@ -181,7 +183,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.post(`${API_BASE_URL}/api/exam-attendance/${examId}/submit-answer`, {
+      const response = await apiRequest(EndPOINTS.answerSubmit(examId), {
         questionId: currentQuestion._id,
         selectedAnswer
       }, {
@@ -230,7 +232,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.post(`${API_BASE_URL}/api/exam-attendance/${examId}/complete`, {}, {
+      const response = await apiRequest(EndPOINTS.completeExam(examId), {}, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -266,7 +268,7 @@ const AttendExam = () => {
         return;
       }
       
-      const response = await axios.get(`${API_BASE_URL}/api/exam-attendance/${examId}/result`, {
+      const response = await apiRequest(EndPOINTS.examResult(examId), {
         headers: {
           'Authorization': `Bearer ${token}`
         }

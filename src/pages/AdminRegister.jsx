@@ -1,9 +1,11 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
+import { apiRequest } from '../config/api'
+import { EndPOINTS } from '../config/endpoints'
 
 // Use backend URL from environment or default to relative path
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
+
 
 const AdminRegister = () => {
     const [username, setUserName] = useState('')
@@ -40,7 +42,7 @@ const AdminRegister = () => {
 
             console.log('Attempting admin registration with:', { email, username, isAdmin: true });
             
-            const response = await axios.post(`${API_BASE_URL}/api/auth/register`, userData);
+            const response = await apiRequest(EndPOINTS.REGISTER, userData);
             console.log('Registration response:', response.data);
 
             if (response.data) {
