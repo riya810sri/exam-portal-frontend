@@ -65,6 +65,8 @@ const CreateExam = () => {
         },
       }
 );
+      console.log("Base url from exam ",API_BASE_URL);
+      
       console.log('Exam created successfully:', response.data);
       alert('Exam created successfully!');
       navigate('/exam-dashboard');
