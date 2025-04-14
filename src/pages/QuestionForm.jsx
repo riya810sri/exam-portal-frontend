@@ -3,7 +3,8 @@ import { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
-
+import {apiRequest} from '../config/api'
+import { EndPOINTS } from '../config/endpoints';
 const QuestionForm = () => {
   const { examId } = useParams(); // ✅ Gets examId from URL
   const navigate = useNavigate();
@@ -35,23 +36,23 @@ const [questions, setQuestions] = useState([])
     setQuestion({ ...question, options: newOptions });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await axios.post(`${API_BASE_URL}/api/questions/`, {
-        examId : examId,
-        questions: [question],
-        type: question.type,
-        questionText: question.questionText,
-        options: question.options,
-        correctAnswer: question.correctAnswer
+  // const handleSubmit = async (e) => {
+  //   e.preventDefault();
+  //   try {
+  //     await apiRequest(EndPOINTS.questionForm, {
+  //       examId : examId,
+  //       questions: [question],
+  //       type: question.type,
+  //       questionText: question.questionText,
+  //       options: question.options,
+  //       correctAnswer: question.correctAnswer
       
-      });
-      navigate(`/exam/${examId}/questions`);
-    } catch (error) {
-      console.error("Error creating question:", error);
-    }
-  };
+  //     });
+  //     navigate(`/exam/${examId}/questions`);
+  //   } catch (error) {
+  //     console.error("Error creating question:", error);
+  //   }
+  // };
 
 
   const handleAddQuestion = async (e) => {
@@ -59,7 +60,7 @@ const [questions, setQuestions] = useState([])
     if (questions.length >= 100) return alert("You can't add more than 100 questions!");
 
     try {
-      await axios.post(`${API_BASE_URL}/api/questions/`, {
+      await apiRequest(EndPOINTS.questionForm, {
         examId,
         questions: [question],
         type: question.type,

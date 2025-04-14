@@ -17,6 +17,8 @@ import {
 import { Search } from '@mui/icons-material';
 import ExamCard from '../components/ExamCard';
 import { useNavigate } from 'react-router-dom';
+import { apiRequest } from '../config/api';
+import { EndPOINTS } from '../config/endpoints';
 
 const AvailableExams = () => {
   const navigate = useNavigate()
@@ -35,8 +37,10 @@ const AvailableExams = () => {
     const fetchExams = async () => {
       try {
         setLoading(true);
-        const res = await axios.get(`${API_BASE_URL}/api/exams`);
-        setExams(res.data);
+        const res = await apiRequest(EndPOINTS.examFetch);
+        console.log("res" ,res);
+        
+        setExams(res);
       } catch (error) {
         console.error('Error fetching exams:', error);
         setError('Failed to load exams. Please try again later.');
@@ -60,7 +64,7 @@ const AvailableExams = () => {
   const handleDeleteExam = async (examId) => {
     try {
       setLoading(true);
-      await axios.delete(`${API_BASE_URL}/api/exams/${examId}`);
+      await apiRequest(EndPOINTS.deleteExam(examId));
       setExams(exams.filter(exam => exam._id !== examId));
     } catch (error) {
       console.error('Error deleting exam:', error);
@@ -75,8 +79,8 @@ const AvailableExams = () => {
       exam.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       exam.description.toLowerCase().includes(searchTerm.toLowerCase());
     const now = new Date();
-    const startDate = new Date(exam.startDate);
-    const endDate = new Date(exam.endDate);
+    // const startDate = new Date(exam.startDate);
+    // const endDate = new Date(exam.endDate);
 
     if (tabValue === 1)
       return matchesSearch && now >= startDate && now <= endDate && !exam.completed;
@@ -111,21 +115,21 @@ const AvailableExams = () => {
   InputProps={{
     startAdornment: (
       <InputAdornment position="start">
-        <Search sx={{ color: 'white' }} /> {/* 👈 Change icon color */}
+        <Search sx={{ color: 'white' }} /> 
       </InputAdornment>
     ),
     sx: {
-      color: 'white',             // 👈 Input text color
+      color: 'white',            
       '& .MuiOutlinedInput-notchedOutline': {
-        borderColor: 'white',     // 👈 Border color
+        borderColor: 'white',    
       },
       '&:hover .MuiOutlinedInput-notchedOutline': {
-        borderColor: '#ccc',      // 👈 Border on hover
+        borderColor: '#ccc',      
       },
     },
   }}
   sx={{
-    input: { color: 'white' },    // 👈 Input text inside the box
+    input: { color: 'white' },   
   }}
 />
 

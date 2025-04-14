@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
+import { apiRequest } from "../config/api";
+import { EndPOINTS } from "../config/endpoints";
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const ExamList = () => {
@@ -13,7 +15,7 @@ const ExamList = () => {
     const fetchExams = async () => {
       try {
         setLoading(true);
-        const response = await axios.get(`${API_BASE_URL}/api/exams`);
+        const response = await apiRequest(EndPOINTS.examFetch);
         console.log("Exams Response: ", response.data);
         setExams(response.data || []);
       } catch (error) {

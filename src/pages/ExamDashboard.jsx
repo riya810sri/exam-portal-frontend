@@ -246,4 +246,3 @@ const cardStyle = (borderColor) => ({
 });
 
 export default ExamDashboard;
-

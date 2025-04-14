@@ -1,21 +1,22 @@
 // config/api.js
-export const apiRequest = async (endpoint, data = null, headers = {}) => {
+export const apiRequest = async (endpoint, body = null, options = {}) => {
     const BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
-    const options = {
+    const fetchOptions = {
       method: endpoint.method,
       headers: {
         "Content-Type": "application/json",
-        ...headers,
+        ...(options.headers || {})
       },
+      ...(body ? { body: JSON.stringify(body) } : {})
     };
   
-    if (data) {
-      options.body = JSON.stringify(data);
-    }
+    // if (data) {
+    //   options.body = JSON.stringify(data);
+    // }
   
     try {
-      const response = await fetch( endpoint.url, options);
+      const response = await fetch( endpoint.url, fetchOptions);
       const result = await response.json();
       if (!response.ok) {
         throw { status: response.status, message: result?.message || 'Request failed' };

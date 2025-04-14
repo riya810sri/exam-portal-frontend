@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
+
 import {
   Container,
   Paper,
@@ -24,8 +24,10 @@ import {
   AccessTime,
   Score
 } from '@mui/icons-material';
+import { apiRequest } from '../config/api';
+import { EndPOINTS } from '../config/endpoints';
 
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
+
 
 const ExamResults = () => {
   const { examId } = useParams();
@@ -46,7 +48,7 @@ const ExamResults = () => {
           return;
         }
 
-        const response = await axios.get(`${API_BASE_URL}/api/exam-attendance/${examId}/result`, {
+        const response = await apiRequest(EndPOINTS.examResult(examId), {
           headers: { 'Authorization': token }
         });
 

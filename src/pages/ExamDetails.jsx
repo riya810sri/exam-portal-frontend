@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams ,useNavigate} from "react-router-dom";
-import axios from "axios";
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
-
+import {apiRequest} from '../config/api'
+import { EndPOINTS } from "../config/endpoints";
 const ExamDetails = () => {
 //   const { id } = useParams();
   const [exam, setExam] = useState(null);
@@ -26,7 +25,7 @@ const ExamDetails = () => {
     const fetchExamDetails = async () => {
       try {
         setLoading(true);
-        const response = await axios.get(`${API_BASE_URL}/api/exams/${id}`);
+        const response = await apiRequest(EndPOINTS.examDetails(id));
         setExam(response.data);
       } catch (error) {
         console.error('Error fetching exam details:', error);

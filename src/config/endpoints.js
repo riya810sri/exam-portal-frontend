@@ -20,6 +20,14 @@ export const EndPOINTS = {
         url : `${API_BASE_URL}/api/exams`,
         method : Methods.POST
     },
+    examFetch :{
+        url:`${API_BASE_URL}/api/exams`,
+        method:Methods.GET
+    },
+    questionForm:{
+        url:`${API_BASE_URL}/api/questions/`,
+        method:Methods.POST
+    },
     examAttendence : (examId) => ({
         url : `${API_BASE_URL}/api/exam-attendance/${examId}/status`,
         method:Methods.GET
@@ -41,5 +49,13 @@ export const EndPOINTS = {
         method:Methods.GET
     }),
     
-    
+    deleteExam:(examId) =>({
+        url:`${API_BASE_URL}/api/exams/${examId}`,
+        method:Methods.DELETE
+    }),
+    examDetails:(id) =>({
+        url:`${API_BASE_URL}/api/exams/${id}`,
+        method:Methods.GET
+    }),
+  
 }
