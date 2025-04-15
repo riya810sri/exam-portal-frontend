@@ -7,9 +7,9 @@ const ExamDetails = () => {
   const [exam, setExam] = useState(null);
   const [error, setError] = useState(null);
   const params = useParams(); // Capture entire params object
-  // console.log("Params object:", params); // Debugging
+  console.log("Params object:", params); // Debugging
   const { id } = params; // Extract ID
-  // console.log("Exam ID:", id); // Debugging
+  console.log("Exam ID:", id); // Debugging
 
 
   const navigate = useNavigate();
@@ -26,7 +26,7 @@ const ExamDetails = () => {
       try {
         setLoading(true);
         const response = await apiRequest(EndPOINTS.examDetails(id));
-        setExam(response.data);
+        setExam(response);
       } catch (error) {
         console.error('Error fetching exam details:', error);
         setError('Failed to load exam details. Please try again later.');

@@ -48,12 +48,21 @@ const ExamResults = () => {
           return;
         }
 
+        if (!examId) {
+          setError('Invalid exam ID.');
+          setLoading(false);
+          return;
+        }
         const response = await apiRequest(EndPOINTS.examResult(examId), {
-          headers: { 'Authorization': token }
+          headers: { 'Authorization': `Bearer ${token}` }
         });
+          console.log("REsponse =.>" ,response);
+          // console.log('Exam ID:', examId);
+// console.log('API Request URL:', EndPOINTS.examResult(examId));
 
-        if (response.data) {
-          setResult(response.data);
+          
+        if (response) {
+          setResult(response);
         } else {
           setError('No results found for this exam');
         }
@@ -125,8 +134,11 @@ const ExamResults = () => {
       </Container>
     );
   }
+console.log(result);
 
   const isPassed = result.result === "pass";
+  console.log("REsult",result);
+  
   const percentage = ((result.score / result.totalQuestions) * 100).toFixed(2);
 
   return (

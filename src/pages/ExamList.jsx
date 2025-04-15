@@ -16,8 +16,8 @@ const ExamList = () => {
       try {
         setLoading(true);
         const response = await apiRequest(EndPOINTS.examFetch);
-        console.log("Exams Response: ", response.data);
-        setExams(response.data || []);
+        console.log("Exams Response: ", response);
+        setExams(response || []);
       } catch (error) {
         console.error('Error fetching exams:', error);
         setError('Failed to load exams. Please try again later.');
