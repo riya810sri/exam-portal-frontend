@@ -90,7 +90,7 @@ const isAdmin = user?.isAdmin;
         {exam.completed ? (
           <Button
             variant="outlined"
-            onClick={() => navigate(`/exam-result/${exam._id}`)}
+            onClick={() => navigate(`/exam-results/${exam._id}`)}
           >
             View Results
           </Button>

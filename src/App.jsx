@@ -150,7 +150,7 @@ useEffect(() => {
           </ProtectedRoute>
         } />
         
-        <Route path="/exam-result/:examId" element={
+        <Route path="/exam-results/:examId" element={
           <ProtectedRoute>
             <Layout>
               <ExamResults />

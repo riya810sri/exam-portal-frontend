@@ -11,6 +11,8 @@ const QuestionList = () => {
   const [loading, setLoading] = useState(false);
   const [userAnswers, setUserAnswers] = useState({});
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [examCompleted, setExamCompleted] = useState(false);
+  const [results, setResults] = useState(null);
 
   const user = JSON.parse(localStorage.getItem("user"));
   const isAdmin = user?.role === "admin";
@@ -87,7 +89,8 @@ const QuestionList = () => {
       setCurrentIndex(currentIndex + 1);
     } else {
       try {
-        // Get token from localStorage (without "Bearer " prefix)
+        setLoading(true);
+        // Get token from localStorage
         const token = localStorage.getItem('token');
         if (!token) {
           alert("You must be logged in to submit answers");
@@ -100,7 +103,7 @@ const QuestionList = () => {
           answers: userAnswers
         });
 
-        // First, complete the exam
+        // Submit the exam
         const completeResponse = await axios.post(
           `${API_BASE_URL}/api/exam-attendance/${examId}/complete`,
           {
@@ -108,16 +111,33 @@ const QuestionList = () => {
           },
           {
             headers: {
-              'Authorization': token // Remove the Bearer prefix
+              'Authorization': token
             }
           }
         );
 
         console.log("Completion response:", completeResponse.data);
-
+        
         if (completeResponse.data) {
-          alert("Exam completed successfully!");
-          navigate(`/exam-result/${examId}`);
+          // Try to get result
+          try {
+            const resultResponse = await axios.get(
+              `${API_BASE_URL}/api/exam-attendance/${examId}/result`,
+              {
+                headers: {
+                  'Authorization': token
+                }
+              }
+            );
+            
+            console.log("Result:", resultResponse.data);
+            setResults(resultResponse.data);
+          } catch (resultError) {
+            console.error("Error fetching result:", resultError);
+          }
+          
+          // Mark exam as completed
+          setExamCompleted(true);
         }
       } catch (error) {
         console.error("Error submitting answers:", error);
@@ -127,12 +147,55 @@ const QuestionList = () => {
         } else {
           alert("Failed to submit answers. Please try again.");
         }
+      } finally {
+        setLoading(false);
       }
     }
   };
 
   const handleAddQuestion = () => {
     navigate(`/exam/${examId}/add-question`);
+  };
+
+  // Add result screen
+  const renderResultScreen = () => {
+    return (
+      <div className="p-6 border bg-gray-50 rounded-lg text-center">
+        <h2 className="text-2xl font-bold mb-4">Exam Completed</h2>
+        
+        {results ? (
+          <div className="mb-4">
+            <div className="text-xl mb-2">
+              Your Score: <span className="font-bold">{results.score}/{results.totalQuestions}</span>
+            </div>
+            <div className="text-lg mb-4">
+              {results.passed ? (
+                <span className="text-green-600 font-bold">PASSED</span>
+              ) : (
+                <span className="text-red-600 font-bold">FAILED</span>
+              )}
+            </div>
+            
+            <button
+              onClick={() => navigate('/dashboard')}
+              className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700 mt-4"
+            >
+              Return to Dashboard
+            </button>
+          </div>
+        ) : (
+          <div>
+            <p className="mb-4">Your answers have been submitted.</p>
+            <button
+              onClick={() => navigate('/dashboard')}
+              className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700 mt-4"
+            >
+              Return to Dashboard
+            </button>
+          </div>
+        )}
+      </div>
+    );
   };
 
   if (loading) return <p className="text-center">Loading...</p>;
@@ -195,7 +258,9 @@ const QuestionList = () => {
         </>
       ) : (
         <>
-          {questions.length > 0 && (
+          {examCompleted ? (
+            renderResultScreen()
+          ) : questions.length > 0 ? (
             <div className="p-4 border bg-gray-50 rounded-lg">
               <p className="font-semibold text-gray-800 mb-2">
                 Question {currentIndex + 1} of {questions.length}
@@ -237,10 +302,15 @@ const QuestionList = () => {
                 <button
                   onClick={handleNext}
                   className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700"
+                  disabled={loading}
                 >
-                  {currentIndex === questions.length - 1 ? "Submit Exam" : "Submit Answer"}
+                  {loading ? "Processing..." : currentIndex === questions.length - 1 ? "Submit Exam" : "Next Question"}
                 </button>
               </div>
+            </div>
+          ) : (
+            <div className="text-center text-white p-4">
+              <p>No questions available for this exam.</p>
             </div>
           )}
         </>
