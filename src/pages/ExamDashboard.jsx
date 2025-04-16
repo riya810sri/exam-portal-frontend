@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
+import {apiRequest} from '../config/api'
 import {
   Container,
   Typography,
@@ -21,6 +22,7 @@ import {
   CalendarMonth,
   QuestionAnswer
 } from '@mui/icons-material';
+import { EndPOINTS } from '../config/endpoints';
 
 const ExamDashboard = () => {
   const [loading, setLoading] = useState(false);
@@ -35,7 +37,7 @@ const ExamDashboard = () => {
  
   const user = JSON.parse(localStorage.getItem('user'));
 const navigate = useNavigate()
-
+const token = localStorage.getItem('token')
 const handleDetailsClick = (label) => {
   switch (label) {
     case "Available Exams":
@@ -59,22 +61,31 @@ const handleDetailsClick = (label) => {
     const fetchExams = async () => {
       setLoading(true);
       try {
-        const response = await fetch(`${API_BASE_URL}/api/exams`, {
+        const response = await apiRequest(EndPOINTS.examFetch, {
           headers: {
-            Authorization: `Bearer ${user?.token}`
+            Authorization: `Bearer ${token}`
           }
         });
-        const data = await response.json();
+        console.log(token , "TOKEN");
+        
+      
+        console.log("Response from ED" , response);
+        
+        
+        
+        // const data = await response
 
-        if (!response.ok) throw new Error(data.message || "Failed to fetch exams");
-
+        // if (!response.ok) throw new Error(data.message || "Failed to fetch exams");
+        if (!Array.isArray(response)) {
+          throw new Error(response?.message || "Unexpected response format");
+        }
         const results = JSON.parse(localStorage.getItem("examResults")) || [];
         const completedExams = results.length;
         const totalScore = results.reduce((sum, exam) => sum + (exam.score || 0), 0);
         const averageScore = completedExams > 0 ? Math.round(totalScore / completedExams) : 0;
 
-        const upcomingExams = data.filter(exam => new Date(exam.date) > new Date()).length;
-        const availableExams = data.length;
+        const upcomingExams = response.filter(exam => new Date(exam.date) > new Date()).length;
+        const availableExams = response.length;
 
         setStats({
           availableExams,
@@ -83,7 +94,7 @@ const handleDetailsClick = (label) => {
           upcomingExams
         });
 
-        setExams(data);
+        setExams(response);
       } catch (err) {
         console.error("Error fetching exams:", err);
         setError("Failed to load dashboard stats. Please try again later.");
@@ -97,10 +108,10 @@ const handleDetailsClick = (label) => {
 
   const handleDeleteExam = async (examId) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/exams/${examId}`, {
-        method: "DELETE",
+      const res = await apiRequest(EndPOINTS.deleteExam(examId), {
+       
         headers: {
-          Authorization: `Bearer ${user?.token}`
+          Authorization: `Bearer ${token}`
         }
       });
 
