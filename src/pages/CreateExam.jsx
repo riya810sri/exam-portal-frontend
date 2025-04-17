@@ -31,9 +31,7 @@ const CreateExam = () => {
     title: '',
     description: '',
     duration: 60,
-    createdBy: '',
-    startDate: '',
-    endDate: ''
+    createdBy: ''
   });
 
   useEffect(() => {
@@ -118,31 +116,7 @@ const CreateExam = () => {
               />
             </Grid>
 
-            <Grid item xs={12} sm={6}>
-              <TextField
-                name="startDate"
-                label="Start Date & Time"
-                type="datetime-local"
-                value={examData.startDate}
-                onChange={handleChange}
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-                required
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <TextField
-                name="endDate"
-                label="End Date & Time"
-                type="datetime-local"
-                value={examData.endDate}
-                onChange={handleChange}
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-                required
-              />
-            </Grid>
+           
 
             <Grid item xs={12}>
               <TextField
