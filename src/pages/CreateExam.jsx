@@ -97,7 +97,7 @@ const CreateExam = () => {
         }
       });
 
-      console.log('Exam created successfully:', response.data);
+      console.log('Exam created successfully:', response);
       alert('Exam created successfully!');
       navigate('/exam-dashboard');
     } catch (error) {
