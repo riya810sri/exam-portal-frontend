@@ -65,7 +65,7 @@ const handleDetailsClick = (label) => {
         const response = await apiRequest(EndPOINTS.examFetch,{
           Authorization: sessionId,
         });
-        console.log("Response from ED" , response);
+        console.log("Response from ED1" , response);
         
         
         

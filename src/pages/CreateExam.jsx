@@ -98,11 +98,10 @@ const CreateExam = () => {
       });
 
       console.log('Exam created successfully:', response.exam);
-      console.log('Complete response:', response);  // Log the whole response
-console.log('Exam created successfully:', response.data)
-      alert('Exam created successfully!');
+      // alert('Exam created successfully!');
+      
       navigate('/exam-dashboard');
-      setExamData(response.exam)
+    
     } catch (error) {
       console.error('Error creating exam:', error.response?.data || error.message);
       setError(error.response?.data?.details || 'Failed to create exam. Please try again later.');
