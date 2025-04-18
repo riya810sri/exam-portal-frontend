@@ -99,6 +99,15 @@ const CreateExam = () => {
       console.log("exam response " , response);
 
       console.log('Exam created successfully:', response.exam);
+
+      const exams = await apiRequest(EndPOINTS.examFetch, {}, {
+        headers: {
+          Authorization: sessionId
+        }
+      });
+            console.log("Exams list:", exams);
+
+
       alert('Exam created successfully!');
       
       navigate('/exam-dashboard');
