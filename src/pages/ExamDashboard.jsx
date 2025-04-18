@@ -69,7 +69,7 @@ const handleDetailsClick = (label) => {
         };
         
         const response = await apiRequest(endpointWithQuery, null, {
-          Authorization: token,
+          Authorization: sessionId,
         });
         
         

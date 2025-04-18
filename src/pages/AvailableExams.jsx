@@ -42,7 +42,7 @@ const AvailableExams = () => {
         };
         
         const response = await apiRequest(endpointWithQuery, null, {
-          Authorization: token,
+          Authorization: sessionId,
         });
         
         // console.log("res", res);
