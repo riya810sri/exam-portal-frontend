@@ -62,13 +62,7 @@ const handleDetailsClick = (label) => {
     const fetchExams = async () => {
       setLoading(true);
       try {
-        const response = await apiRequest(EndPOINTS.examFetch, {
-          headers: {
-            Authorization:sessionId,
-          }
-        });
-      
-      
+        const response = await apiRequest(EndPOINTS.examFetch);
         console.log("Response from ED" , response);
         
         
