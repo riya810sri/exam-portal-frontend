@@ -1,6 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 import {
   Container,
   Typography,
@@ -36,9 +34,8 @@ const AvailableExams = () => {
       try {
         setLoading(true);
         const sessionId = localStorage.getItem("sessionId");
-        const res = await apiRequest(EndPOINTS.examFetch, null, {
-          Authorization: sessionId,
-        });
+        const res = await apiRequest(EndPOINTS.examFetch
+        );
         console.log("res", res);
         setExams(res);
       } catch (error) {
