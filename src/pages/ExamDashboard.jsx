@@ -37,7 +37,7 @@ const ExamDashboard = () => {
  
   const user = JSON.parse(localStorage.getItem('user'));
 const navigate = useNavigate()
-const token = localStorage.getItem('token')
+const sessionId = localStorage.getItem('sessionId')
 const handleDetailsClick = (label) => {
   switch (label) {
     case "Available Exams":
@@ -63,11 +63,10 @@ const handleDetailsClick = (label) => {
       try {
         const response = await apiRequest(EndPOINTS.examFetch, {
           headers: {
-            Authorization: `Bearer ${token}`
+            Authorization:sessionId
           }
         });
-        console.log(token , "TOKEN");
-        
+      
       
         console.log("Response from ED" , response);
         
