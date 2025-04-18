@@ -6,7 +6,6 @@ export const apiRequest = async (endpoint, data = null, headers = {}) => {
     method: endpoint.method,
     headers: {
       "Content-Type": "application/json",
-
       ...(sessionId ? { Authorization: sessionId } : {}),
       ...headers,
     },
@@ -45,6 +44,8 @@ export const apiRequest = async (endpoint, data = null, headers = {}) => {
     }
     
     const result = await response.json();
+    console.log("RESULT from API ",result);
+    
     return result;
   } catch (error) {
     console.error("API Request Error:", error);

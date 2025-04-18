@@ -36,7 +36,7 @@ const AvailableExams = () => {
         const sessionId = localStorage.getItem("sessionId");
         console.log(sessionId);
         
-      const exams = await apiRequest(EndPOINTS.examFetch, {}, {
+      const res = await apiRequest(EndPOINTS.examFetch, {}, {
               headers: {
                 Authorization: sessionId
               }

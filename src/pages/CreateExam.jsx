@@ -98,8 +98,8 @@ const CreateExam = () => {
       });
       console.log("exam response " , response);
 
-      console.log('Exam created successfully:', response.exam);
-
+      console.log('Exam created successfully:', response);
+        
       const exams = await apiRequest(EndPOINTS.examFetch, {}, {
         headers: {
           Authorization: sessionId
