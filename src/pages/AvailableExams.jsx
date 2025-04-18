@@ -36,13 +36,13 @@ const AvailableExams = () => {
         const sessionId = localStorage.getItem("sessionId");
         console.log(sessionId);
         
-      const res = await apiRequest(EndPOINTS.examFetch, {}, {
+      const response = await apiRequest(EndPOINTS.examFetch, {}, {
               headers: {
                 Authorization: sessionId
               }
             });
-        console.log("res", res);
-        setExams(res);
+        // console.log("res", res);
+        setExams(response);
       } catch (error) {
         console.error('Error fetching exams:', error);
         setError('Failed to load exams. Please try again later.');
