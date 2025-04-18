@@ -28,18 +28,18 @@ const AvailableExams = () => {
   const [tabValue, setTabValue] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
 
-
   const user = JSON.parse(localStorage.getItem('user'));
   const isAdmin = user?.isAdmin;
-
 
   useEffect(() => {
     const fetchExams = async () => {
       try {
         setLoading(true);
-        const res = await apiRequest(EndPOINTS.examFetch);
-        console.log("res" ,res);
-        
+        const sessionId = localStorage.getItem("sessionId");
+        const res = await apiRequest(EndPOINTS.examFetch, null, {
+          Authorization: sessionId,
+        });
+        console.log("res", res);
         setExams(res);
       } catch (error) {
         console.error('Error fetching exams:', error);
@@ -60,11 +60,13 @@ const AvailableExams = () => {
     setSearchTerm(event.target.value);
   };
 
-  // ✅ Delete exam handler
   const handleDeleteExam = async (examId) => {
     try {
       setLoading(true);
-      await apiRequest(EndPOINTS.deleteExam(examId));
+      const sessionId = localStorage.getItem("sessionId");
+      await apiRequest(EndPOINTS.deleteExam(examId), null, {
+        Authorization: sessionId,
+      });
       setExams(exams.filter(exam => exam._id !== examId));
     } catch (error) {
       console.error('Error deleting exam:', error);
@@ -79,8 +81,8 @@ const AvailableExams = () => {
       exam.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       exam.description.toLowerCase().includes(searchTerm.toLowerCase());
     const now = new Date();
-    // const startDate = new Date(exam.startDate);
-    // const endDate = new Date(exam.endDate);
+    const startDate = new Date(exam.startDate);
+    const endDate = new Date(exam.endDate);
 
     if (tabValue === 1)
       return matchesSearch && now >= startDate && now <= endDate && !exam.completed;
@@ -101,38 +103,37 @@ const AvailableExams = () => {
           {error}
         </Alert>
       )}
-    <Button variant="contained" color="primary" sx={{mb:3}} onClick={() => navigate('/exam-dashboard')}>
-  Back to Exam Dashboard
-    </Button>
+      <Button variant="contained" color="primary" sx={{ mb: 3 }} onClick={() => navigate('/exam-dashboard')}>
+        Back to Exam Dashboard
+      </Button>
 
-      <Box sx={{ mb: 3  , color:'white'}}>
+      <Box sx={{ mb: 3, color: 'white' }}>
         <TextField
-  fullWidth
-  variant="outlined"
-  placeholder="Search exams..."
-  value={searchTerm}
-  onChange={handleSearchChange}
-  InputProps={{
-    startAdornment: (
-      <InputAdornment position="start">
-        <Search sx={{ color: 'white' }} /> 
-      </InputAdornment>
-    ),
-    sx: {
-      color: 'white',            
-      '& .MuiOutlinedInput-notchedOutline': {
-        borderColor: 'white',    
-      },
-      '&:hover .MuiOutlinedInput-notchedOutline': {
-        borderColor: '#ccc',      
-      },
-    },
-  }}
-  sx={{
-    input: { color: 'white' },   
-  }}
-/>
-
+          fullWidth
+          variant="outlined"
+          placeholder="Search exams..."
+          value={searchTerm}
+          onChange={handleSearchChange}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <Search sx={{ color: 'white' }} />
+              </InputAdornment>
+            ),
+            sx: {
+              color: 'white',
+              '& .MuiOutlinedInput-notchedOutline': {
+                borderColor: 'white',
+              },
+              '&:hover .MuiOutlinedInput-notchedOutline': {
+                borderColor: '#ccc',
+              },
+            },
+          }}
+          sx={{
+            input: { color: 'white' },
+          }}
+        />
       </Box>
 
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
@@ -155,7 +156,7 @@ const AvailableExams = () => {
               <ExamCard
                 exam={exam}
                 handleDelete={handleDeleteExam}
-                showDeleteButton={isAdmin} 
+                showDeleteButton={isAdmin}
               />
             </Grid>
           ))}
