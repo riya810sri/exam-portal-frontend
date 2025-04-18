@@ -62,10 +62,11 @@ const handleDetailsClick = (label) => {
   useEffect(() => {
     const fetchExams = async () => {
       setLoading(true);
+     
       try {
         const endpointWithQuery = {
           ...EndPOINTS.examFetch,
-          url: `${EndPOINTS.examFetch.url}?user=${user._id}`,
+          url: `${EndPOINTS.examFetch.url}`,
         };
         
         const response = await apiRequest(endpointWithQuery, null, {
