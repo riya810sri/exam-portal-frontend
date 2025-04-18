@@ -10,6 +10,7 @@ export const apiRequest = async (endpoint, data = null, headers = {}) => {
       ...headers,
     },
   };
+  console.log("Final request headers:", options.headers);
 
   if (data && endpoint.method !== "GET" && endpoint.method !== "HEAD") {
     options.body = JSON.stringify(data);
