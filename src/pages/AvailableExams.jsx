@@ -35,10 +35,10 @@ const AvailableExams = () => {
         setLoading(true);
         const sessionId = localStorage.getItem("sessionId");
         console.log(sessionId);
-        
+        const token = localStorage.getItem('token')
       const response = await apiRequest(EndPOINTS.examFetch, {}, {
               headers: {
-                Authorization: sessionId
+                Authorization: token
               }
             });
         // console.log("res", res);
