@@ -96,9 +96,10 @@ const CreateExam = () => {
           'Content-Type': 'application/json'
         }
       });
+      console.log("exam response " , response);
 
       console.log('Exam created successfully:', response.exam);
-      // alert('Exam created successfully!');
+      alert('Exam created successfully!');
       
       navigate('/exam-dashboard');
     

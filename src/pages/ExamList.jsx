@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../config/api";
 import { EndPOINTS } from "../config/endpoints";
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 const ExamList = () => {
   const [exams, setExams] = useState([]);
@@ -17,7 +16,7 @@ const ExamList = () => {
         setLoading(true);
         const response = await apiRequest(EndPOINTS.examFetch);
         console.log("Exams Response: ", response);
-        setExams(response || []);
+        setExams(response);
       } catch (error) {
         console.error('Error fetching exams:', error);
         setError('Failed to load exams. Please try again later.');
