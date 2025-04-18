@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
 // const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 import {
   Container,
@@ -58,25 +57,56 @@ const CreateExam = () => {
     e.preventDefault();
     try {
       setLoading(true);
-      const sessionId = localStorage.getItem('sessionId'); 
+      const sessionId = localStorage.getItem('sessionId');
       
-      const response = await apiRequest(EndPOINTS.CREATEEXAM, examData, {
+      // Get user data directly from localStorage when submitting
+      const userData = localStorage.getItem('user');
+      let userId = '';
+      
+      if (userData) {
+        try {
+          const user = JSON.parse(userData);
+          userId = user.id || user._id; // Try both common ID formats
+        } catch (error) {
+          console.error('Error parsing user data:', error);
+          setError('User data is missing or invalid. Please log in again.');
+          setLoading(false);
+          return; // Exit early if we can't get user data
+        }
+      }
+      
+      // Validate that we have a userId before proceeding
+      if (!userId) {
+        setError('User ID is required. Please log in again.');
+        setLoading(false);
+        return;
+      }
+      
+      // Make sure to include createdBy in the request body
+      const examDataToSend = {
+        ...examData,
+        createdBy: userId
+      };
+      
+      console.log("Sending exam data:", examDataToSend); // Debug log
+      
+      const response = await apiRequest(EndPOINTS.CREATEEXAM, examDataToSend, {
         headers: {
           Authorization: sessionId, 
+          'Content-Type': 'application/json'
         }
       });
-  
+
       console.log('Exam created successfully:', response.data);
       alert('Exam created successfully!');
       navigate('/exam-dashboard');
     } catch (error) {
-      console.error('Error creating exam:', error);
-      setError('Failed to create exam. Please try again later.');
+      console.error('Error creating exam:', error.response?.data || error.message);
+      setError(error.response?.data?.details || 'Failed to create exam. Please try again later.');
     } finally {
       setLoading(false);
     }
   };
-  
 
   return (
     <Container maxWidth="md" sx={{ mt: 4, mb: 4 }}>
