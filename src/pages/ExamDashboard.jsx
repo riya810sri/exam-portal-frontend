@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 import {apiRequest} from '../config/api'
 import {
   Container,
@@ -38,6 +37,8 @@ const ExamDashboard = () => {
   const user = JSON.parse(localStorage.getItem('user'));
 const navigate = useNavigate()
 const sessionId = localStorage.getItem('sessionId')
+console.log(sessionId);
+
 const handleDetailsClick = (label) => {
   switch (label) {
     case "Available Exams":
@@ -63,7 +64,7 @@ const handleDetailsClick = (label) => {
       try {
         const response = await apiRequest(EndPOINTS.examFetch, {
           headers: {
-            Authorization:sessionId
+            Authorization:sessionId,
           }
         });
       
@@ -110,7 +111,7 @@ const handleDetailsClick = (label) => {
       const res = await apiRequest(EndPOINTS.deleteExam(examId), {
        
         headers: {
-          Authorization: `Bearer ${token}`
+          Authorization:sessionId
         }
       });
 
