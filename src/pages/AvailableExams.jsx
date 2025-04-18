@@ -36,11 +36,15 @@ const AvailableExams = () => {
         const sessionId = localStorage.getItem("sessionId");
         console.log(sessionId);
         const token = localStorage.getItem('token')
-      const response = await apiRequest(EndPOINTS.examFetch, {}, {
-              headers: {
-                Authorization: token
-              }
-            });
+        const endpointWithQuery = {
+          ...EndPOINTS.examFetch,
+          url: `${EndPOINTS.examFetch.url}?user=${user._id}`,
+        };
+        
+        const response = await apiRequest(endpointWithQuery, null, {
+          Authorization: token,
+        });
+        
         // console.log("res", res);
         setExams(response);
       } catch (error) {

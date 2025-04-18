@@ -63,11 +63,16 @@ const handleDetailsClick = (label) => {
     const fetchExams = async () => {
       setLoading(true);
       try {
-        const response = await apiRequest(EndPOINTS.examFetch, {}, {
-                headers: {
-                  Authorization: token
-                }
-              });
+        const endpointWithQuery = {
+          ...EndPOINTS.examFetch,
+          url: `${EndPOINTS.examFetch.url}?user=${user._id}`,
+        };
+        
+        const response = await apiRequest(endpointWithQuery, null, {
+          Authorization: token,
+        });
+        
+        
         console.log("Response from ED1" , response);
         
         
