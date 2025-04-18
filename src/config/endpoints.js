@@ -9,52 +9,52 @@ export const Methods = {
 }
 export const EndPOINTS = {
     LOGIN :{
-        url : `${API_BASE_URL}/auth/login`,
+        url : `${API_BASE_URL}/api/auth/login`,
         method:Methods.POST
     },
     REGISTER:{
-        url : `${API_BASE_URL}/auth/register`,
+        url : `${API_BASE_URL}/api/auth/register`,
         method : Methods.POST
     },
     CREATEEXAM :{
-        url : `${API_BASE_URL}/exams`,
+        url : `${API_BASE_URL}/api/exams`,
         method : Methods.POST
     },
     examFetch :{
-        url:`${API_BASE_URL}/exams`,
+        url:`${API_BASE_URL}/api/exams`,
         method:Methods.GET
     },
     questionForm:{
-        url:`${API_BASE_URL}/questions/`,
+        url:`${API_BASE_URL}/api/questions/`,
         method:Methods.POST
     },
     examAttendence : (examId) => ({
-        url : `${API_BASE_URL}/exam-attendance/${examId}/status`,
+        url : `${API_BASE_URL}/api/exam-attendance/${examId}/status`,
         method:Methods.GET
     }),
     questionFetch: (examId) => ({
-        url:`${API_BASE_URL}/exam-attendance/${examId}/attend`,
+        url:`${API_BASE_URL}/api/exam-attendance/${examId}/attend`,
         method:Methods.GET
     }),
     answerSubmit : (examId) => ( {
-        url:`${API_BASE_URL}/exam-attendance/${examId}/submit-answer`,
+        url:`${API_BASE_URL}/api/exam-attendance/${examId}/submit-answer`,
         method:Methods.POST
     }),
     completeExam: (examId) => ({
-        url:`${API_BASE_URL}/exam-attendance/${examId}/complete`,
+        url:`${API_BASE_URL}/api/exam-attendance/${examId}/complete`,
         method:Methods.POST
     }),
     examResult:(examId) => ({
-        url:`${API_BASE_URL}/exam-attendance/${examId}/result`,
+        url:`${API_BASE_URL}/api/exam-attendance/${examId}/result`,
         method:Methods.GET
     }),
     
     deleteExam:(examId) =>({
-        url:`${API_BASE_URL}/exams/${examId}`,
+        url:`${API_BASE_URL}/api/exams/${examId}`,
         method:Methods.DELETE
     }),
     examDetails:(id) =>({
-        url:`${API_BASE_URL}/exams/${id}`,
+        url:`${API_BASE_URL}/api/exams/${id}`,
         method:Methods.GET
     }),
   
