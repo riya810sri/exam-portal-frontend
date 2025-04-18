@@ -1,11 +1,13 @@
 export const apiRequest = async (endpoint, data = null, headers = {}) => {
-  const token = localStorage.getItem("token");
-  
+ 
+  const sessionId = localStorage.getItem("sessionId");
+
   const options = {
     method: endpoint.method,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+
+      ...(sessionId ? { Authorization: sessionId } : {}),
       ...headers,
     },
   };
@@ -20,7 +22,7 @@ export const apiRequest = async (endpoint, data = null, headers = {}) => {
     const response = await fetch(endpoint.url, options);
     console.log("Response status:", response.status);
     
-    // For exam results endpoint, treat any response as successful
+
     if (endpoint.url.includes('/result') && response.status !== 404) {
       try {
         const result = await response.json();
@@ -32,7 +34,7 @@ export const apiRequest = async (endpoint, data = null, headers = {}) => {
       }
     }
     
-    // For other endpoints, handle errors normally
+
     if (!response.ok) {
       try {
         const errorDetails = await response.json();

@@ -58,13 +58,14 @@ const CreateExam = () => {
     e.preventDefault();
     try {
       setLoading(true);
-      const token = localStorage.getItem('token');
+      const sessionId = localStorage.getItem('sessionId'); 
+      
       const response = await apiRequest(EndPOINTS.CREATEEXAM, examData, {
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: sessionId, 
         }
       });
-
+  
       console.log('Exam created successfully:', response.data);
       alert('Exam created successfully!');
       navigate('/exam-dashboard');
@@ -75,6 +76,7 @@ const CreateExam = () => {
       setLoading(false);
     }
   };
+  
 
   return (
     <Container maxWidth="md" sx={{ mt: 4, mb: 4 }}>

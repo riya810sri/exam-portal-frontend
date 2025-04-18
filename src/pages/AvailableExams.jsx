@@ -28,10 +28,10 @@ const AvailableExams = () => {
   const [tabValue, setTabValue] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // ✅ You can also fetch the user role from localStorage or global state
+
   const user = JSON.parse(localStorage.getItem('user'));
   const isAdmin = user?.isAdmin;
-   // 'admin' or 'user'
+
 
   useEffect(() => {
     const fetchExams = async () => {
