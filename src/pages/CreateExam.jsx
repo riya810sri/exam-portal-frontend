@@ -98,8 +98,8 @@ const CreateExam = () => {
       });
 
       console.log('Exam created successfully:', response.exam);
-      // console.log('Complete response:', response);  // Log the whole response
-// console.log('Exam created successfully:', response.data)
+      console.log('Complete response:', response);  // Log the whole response
+console.log('Exam created successfully:', response.data)
       alert('Exam created successfully!');
       navigate('/exam-dashboard');
       setExamData(response.exam)
