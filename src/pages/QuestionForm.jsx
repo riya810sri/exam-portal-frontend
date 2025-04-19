@@ -1,6 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { useState } from 'react';
-import axios from 'axios';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 import {apiRequest} from '../config/api'
@@ -8,14 +7,22 @@ import { EndPOINTS } from '../config/endpoints';
 const QuestionForm = () => {
   const { examId } = useParams(); // ✅ Gets examId from URL
   const navigate = useNavigate();
-const [questions, setQuestions] = useState([])
+  const [questions, setQuestions] = useState([]);
   const [question, setQuestion] = useState({
     type: "MCQ",
     questionText: "",
     options: [""],
     correctAnswer: "",
   });
-  
+
+  useEffect(() => {
+    // Load any existing questions from localStorage
+    const localQuestions = JSON.parse(localStorage.getItem(`exam_${examId}_questions`) || '[]');
+    if (localQuestions.length > 0) {
+      setQuestions(localQuestions);
+      console.log(`Loaded ${localQuestions.length} questions from localStorage`);
+    }
+  }, [examId]);
 
   const handleChange = (e) => {
     setQuestion({ ...question, [e.target.name]: e.target.value });
@@ -36,52 +43,77 @@ const [questions, setQuestions] = useState([])
     setQuestion({ ...question, options: newOptions });
   };
 
-  // const handleSubmit = async (e) => {
-  //   e.preventDefault();
-  //   try {
-  //     await apiRequest(EndPOINTS.questionForm, {
-  //       examId : examId,
-  //       questions: [question],
-  //       type: question.type,
-  //       questionText: question.questionText,
-  //       options: question.options,
-  //       correctAnswer: question.correctAnswer
-      
-  //     });
-  //     navigate(`/exam/${examId}/questions`);
-  //   } catch (error) {
-  //     console.error("Error creating question:", error);
-  //   }
-  // };
-
-
   const handleAddQuestion = async (e) => {
     e.preventDefault();
     if (questions.length >= 100) return alert("You can't add more than 100 questions!");
 
     try {
-      await apiRequest(EndPOINTS.questionForm, {
-        examId,
-        questions: [question],
-        type: question.type,
-        questionText: question.questionText,
-        options: question.options,
-        correctAnswer: question.correctAnswer,
+      // Format the question data according to the expected API format
+      const questionData = {
+        examId: examId,
+        questions: [{
+          type: question.type,
+          text: question.questionText, // Changed from questionText to text
+          options: question.options,
+          correctAnswer: question.correctAnswer
+        }]
+      };
+      
+      console.log("Sending question data:", questionData);
+      
+      const sessionId = localStorage.getItem('sessionId');
+      
+      const response = await apiRequest(EndPOINTS.questionForm, questionData, {
+        headers: {
+          'Authorization': sessionId,
+          'Content-Type': 'application/json'
+        }
       });
-
-      setQuestions([...questions, question]); // track locally too if needed
-      setQuestion({
-        type: 'MCQ',
-        questionText: '',
-        options: [''],
-        correctAnswer: '',
-      });
+      
+      console.log("Response:", response);
+      
+      // Check for success message in the response
+      if (response && (response.success || response.message === "Questions created successfully")) {
+        // Update local state on success
+        setQuestions([...questions, question]);
+        setQuestion({
+          type: 'MCQ',
+          questionText: '',
+          options: [''],
+          correctAnswer: '',
+        });
+        
+        // Show success message
+        alert("Question added successfully to database!");
+      } else {
+        throw new Error(response?.message || "Failed to add question");
+      }
     } catch (error) {
+      // Only show error alert if it's a real error, not a success message
       console.error('Error creating question:', error);
+      
+      // Check if the error message actually indicates success
+      if (error.message === "Questions created successfully") {
+        // Update local state on success
+        setQuestions([...questions, question]);
+        setQuestion({
+          type: 'MCQ',
+          questionText: '',
+          options: [''],
+          correctAnswer: '',
+        });
+        
+        // Show success message
+        alert("Question added successfully to database!");
+      } else {
+        alert(`Failed to add question to database: ${error.message || "Unknown error"}`);
+      }
     }
   };
 
   const handleDone = () => {
+    // Simply navigate back without localStorage references
+    alert(`Questions have been saved to the database.`);
     navigate(`/exam/${examId}/questions`);
   };
 
@@ -146,7 +178,7 @@ const [questions, setQuestions] = useState([])
           required
         />
 
-<button
+        <button
           type="submit"
           className={`w-full bg-blue-500 text-white p-2 rounded ${questions.length >= 100 && 'opacity-50 cursor-not-allowed'}`}
           disabled={questions.length >= 100}
@@ -161,9 +193,7 @@ const [questions, setQuestions] = useState([])
         >
           ✅ Done Adding Questions
         </button>
-        <button type="submit" className="w-full bg-blue-500 text-white p-2 rounded" >
-          Submit
-        </button>
+
         <button
           type="button"
           onClick={() => navigate('/available-exams')} // adjust path as needed

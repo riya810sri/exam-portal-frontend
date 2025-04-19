@@ -25,7 +25,7 @@ export const EndPOINTS = {
         method:Methods.GET
     },
     questionForm:{
-        url:`${API_BASE_URL}/api/questions/`,
+        url:`${API_BASE_URL}/api/questions`,
         method:Methods.POST
     },
     examAttendence : (examId) => ({
@@ -57,5 +57,8 @@ export const EndPOINTS = {
         url:`${API_BASE_URL}/api/exams/${id}`,
         method:Methods.GET
     }),
-  
+    examQuestions: (examId) => ({
+        url: `${API_BASE_URL}/api/exams/${examId}`,
+        method: Methods.GET
+    }),
 }

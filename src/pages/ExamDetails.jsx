@@ -38,7 +38,8 @@ const ExamDetails = () => {
   }, [id, navigate]);
 
   if (error) return <p className="text-red-500">{error}</p>;
-  if (!exam) return <p>Loading...</p>;
+  if (loading) return <p>Loading...</p>;
+  if (!exam) return <p>No exam data found.</p>;
 
 
   return (
