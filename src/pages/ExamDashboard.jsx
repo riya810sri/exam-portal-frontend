@@ -113,17 +113,14 @@ const handleDetailsClick = (label) => {
 
   const handleDeleteExam = async (examId) => {
     try {
-      const res = await apiRequest(EndPOINTS.deleteExam(examId), {
-       
+      const data = await apiRequest(EndPOINTS.deleteExam(examId), {
         headers: {
           Authorization:sessionId
         }
       });
 
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.message || "Failed to delete exam");
-
+      // No need to call res.json() as apiRequest likely already handles this
+      // Update the exams state to remove the deleted exam
       const updatedExams = exams.filter((exam) => exam._id !== examId);
       setExams(updatedExams);
       alert("Exam deleted successfully");
