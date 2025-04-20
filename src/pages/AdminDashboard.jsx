@@ -201,7 +201,7 @@ const AdminDashboard = () => {
         </Grid>
       </Paper>
 
-      {/* Role Management Section */}
+      {/* Role Management Section 
       <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ color: '#0d47a1', fontSize: {xs: '1.2rem', sm: '1.5rem'} }}>
           Role Management
@@ -253,7 +253,7 @@ const AdminDashboard = () => {
             </Button>
           </Grid>
         </Grid>
-      </Paper>
+      </Paper>*/}
 
       {/* Certificate Generation Dialog */}
       <Dialog open={openDialog} onClose={handleCloseCertificateDialog} maxWidth="md" fullWidth>
