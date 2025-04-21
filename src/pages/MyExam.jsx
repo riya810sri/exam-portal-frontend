@@ -10,7 +10,7 @@ const MyExams = () => {
 
   return (
     <div className="p-6">
-      <h1 className="text-3xl font-bold mb-6">My Courses</h1>
+      <h1 className="text-3xl font-bold mb-6">My Exam</h1>
       
       <div className="flex flex-col items-center justify-center mt-12">
         <div className="w-24 h-24 mb-6">
@@ -35,7 +35,7 @@ const MyExams = () => {
           </svg>
         </div>
         
-        <h2 className="text-3xl text-blue-400 font-bold mb-4">No Course Found</h2>
+        <h2 className="text-3xl text-blue-400 font-bold mb-4">No Exams Found</h2>
         
         <button 
           onClick={handleGoToPurchase}
