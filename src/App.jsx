@@ -10,7 +10,6 @@ import About from './pages/About.jsx'
 import Register from './pages/Register.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import MyCourses from './pages/MyExam.jsx'
-import AllCourses from './pages/AllExam.jsx'
 import Support from './pages/Support.jsx'
 import Layout from './Layout.jsx'
 import AddQuestionPage from "./pages/AddQuetionPage.jsx";

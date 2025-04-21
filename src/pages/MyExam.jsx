@@ -5,7 +5,7 @@ const MyExams = () => {
   const navigate = useNavigate();
 
   const handleGoToPurchase = () => {
-    navigate('/all-courses');
+    navigate('/all-exam');
   };
 
   return (
