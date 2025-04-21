@@ -1,13 +1,13 @@
 import React from 'react';
 import { FaSearch } from 'react-icons/fa';
 
-const AllCourses = () => {
+const AllExam = () => {
   // Empty courses array
   const courses = [];
 
   return (
     <div className="p-6">
-      <h1 className="text-3xl font-bold mb-8">All Courses</h1>
+      <h1 className="text-3xl font-bold mb-8">All Exams</h1>
       
       {courses.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -36,7 +36,7 @@ const AllCourses = () => {
           <FaSearch className="text-6xl text-gray-600 mx-auto mb-4" />
           <h2 className="text-2xl font-bold mb-2">No Courses Found</h2>
           <p className="text-gray-400">
-            There are currently no courses available. Please check back later for new course offerings.
+            There are currently no exams available. Please check back later for new exam offerings.
           </p>
         </div>
       )}
@@ -44,4 +44,4 @@ const AllCourses = () => {
   );
 };
 
-export default AllCourses; 
+export default AllExam; 

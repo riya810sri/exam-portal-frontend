@@ -15,9 +15,15 @@ const Home = () => {
         <Link to="/dashboard" className="bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700">
           Get Started
         </Link>
-        <Link to="/about" className="bg-gray-800 text-white px-6 py-3 rounded-lg font-semibold hover:bg-gray-700">
+        <a
+          href="https://www.techonquer.org/self-paced-training"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="bg-gray-800 text-white px-6 py-3 rounded-lg font-semibold hover:bg-gray-700"
+        >
           Learn More
-        </Link>
+        </a>
+
       </div>
     </section>
   );

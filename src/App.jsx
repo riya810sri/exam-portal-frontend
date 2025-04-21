@@ -9,8 +9,8 @@ import ExamDetails from './pages/ExamDetails.jsx'
 import About from './pages/About.jsx'
 import Register from './pages/Register.jsx'
 import Dashboard from './pages/Dashboard.jsx'
-import MyCourses from './pages/MyCourses.jsx'
-import AllCourses from './pages/AllCourses.jsx'
+import MyCourses from './pages/MyExam.jsx'
+import AllCourses from './pages/AllExam.jsx'
 import Support from './pages/Support.jsx'
 import Layout from './Layout.jsx'
 import AddQuestionPage from "./pages/AddQuetionPage.jsx";
@@ -29,6 +29,7 @@ import ExamResults from './pages/ExamResults.jsx'
 import ExamDashboard from './pages/ExamDashboard.jsx'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
+import AllExam from './pages/AllExam.jsx'
 
 
 // Routes that should not display header and footer
@@ -103,17 +104,17 @@ useEffect(() => {
             </Layout>
           </ProtectedRoute>
         } />
-        <Route path="/my-courses" element={
+        <Route path="/my-exam" element={
           <ProtectedRoute>
             <Layout>
               <MyCourses />
             </Layout>
           </ProtectedRoute>
         } />
-        <Route path="/all-courses" element={
+        <Route path="/all-exam" element={
           <ProtectedRoute>
             <Layout>
-              <AllCourses />
+              <AllExam />
             </Layout>
           </ProtectedRoute>
         } />

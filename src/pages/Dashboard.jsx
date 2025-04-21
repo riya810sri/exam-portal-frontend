@@ -187,12 +187,12 @@ const Dashboard = () => {
           </div>
         </div>
         
-        <div className="bg-gray-800 p-4 rounded-lg">
+       {/* <div className="bg-gray-800 p-4 rounded-lg"> 
           <h3 className="text-xl mb-4">Skill Chart</h3>
-          <div className="h-64"> {/* Increased height for better visualization */}
+          <div className="h-64"> {/* Increased height for better visualization 
             <Radar data={radarData} options={radarOptions} />
           </div>
-        </div>
+        </div>   */}
       </div>
     </div>
   );

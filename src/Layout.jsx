@@ -64,18 +64,18 @@ const Layout = ({ children }) => {
             <span className="flex items-center">Dashboard</span>
           </Link>
           <Link 
-            to="/my-courses" 
+            to="/my-exam" 
             className={`block p-2 rounded mb-2 ${isActive('/my-courses') ? 'bg-gray-700' : 'hover:bg-gray-700'}`}
             onClick={() => setSidebarOpen(false)}
           >
-            <span className="flex items-center">My Courses</span>
+            <span className="flex items-center">My Exam</span>
           </Link>
           <Link 
-            to="/all-courses" 
+            to="/all-exam" 
             className={`block p-2 rounded mb-2 ${isActive('/all-courses') ? 'bg-gray-700' : 'hover:bg-gray-700'}`}
             onClick={() => setSidebarOpen(false)}
           >
-            <span className="flex items-center">All Courses</span>
+            <span className="flex items-center">All Exam</span>
           </Link>
           <Link 
             to="/support" 
