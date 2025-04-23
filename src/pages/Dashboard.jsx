@@ -62,7 +62,7 @@ const Dashboard = () => {
     ],
   };
 
-  // Radar chart options
+  
   const radarOptions = {
     scales: {
       r: {
@@ -176,7 +176,7 @@ const Dashboard = () => {
       </div>
       
       {/* Badges and Skill Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-gray-800 p-4 rounded-lg">
           <div className="flex justify-between items-center mb-4">
             <h3 className="text-xl">Badges</h3>
@@ -185,7 +185,7 @@ const Dashboard = () => {
           <div className="flex items-center justify-center h-48">
             <p className="text-gray-400">No Badges Found</p>
           </div>
-        </div>
+        </div> */}
         
        {/* <div className="bg-gray-800 p-4 rounded-lg"> 
           <h3 className="text-xl mb-4">Skill Chart</h3>
@@ -193,7 +193,7 @@ const Dashboard = () => {
             <Radar data={radarData} options={radarOptions} />
           </div>
         </div>   */}
-      </div>
+      {/* </div> */}
     </div>
   );
 };
