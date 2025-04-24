@@ -40,9 +40,9 @@ const ExamResults = () => {
     const fetchResults = async () => {
       try {
         setLoading(true);
-        const token = localStorage.getItem('token');
+        const sessionId = localStorage.getItem('sessionId');
 
-        if (!token) {
+        if (!sessionId) {
           setError('You must be logged in to view results');
           setLoading(false);
           return;
@@ -59,7 +59,7 @@ const ExamResults = () => {
         try {
           // First try with apiRequest
           const response = await apiRequest(EndPOINTS.examResult(examId), {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: { Authorization: sessionId }
           });
           console.log("Response from backend:", response);
             
@@ -71,18 +71,17 @@ const ExamResults = () => {
         } catch (apiError) {
           console.error('API request failed, trying direct fetch:', apiError);
           
-          // If apiRequest fails, try direct fetch as fallback
-          const directResponse = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/exam-attendance/${examId}/result`, {
-            method: 'GET',
+          
+          const directResponse = await apiRequest(EndPOINTS.examResult(examId), {
+           
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
+              Authorization: sessionId
             }
           });
-          
           console.log('Direct fetch status:', directResponse.status);
           
-          if (directResponse.ok) {
+          if (directResponse) {
             const resultData = await directResponse.json();
             console.log('Direct fetch result:', resultData);
             setResult(resultData);

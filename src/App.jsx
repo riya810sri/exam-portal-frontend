@@ -93,7 +93,8 @@ useEffect(() => {
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        
+        <Route path="/exam-results/:examId" element={<ExamResults />} />
+
         
         {/* Protected user routes with the sidebar layout */}
         <Route path="/dashboard" element={

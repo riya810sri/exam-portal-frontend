@@ -238,7 +238,7 @@ const AttendExam = () => {
         }
       });
       
-      if (response.data) {
+      if (response) {
         // Navigate to results page immediately after completion
         navigate(`/exam-results/${examId}`);
       }

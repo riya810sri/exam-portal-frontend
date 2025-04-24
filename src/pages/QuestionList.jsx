@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import axios from "axios";
-import { EndPOINTS } from '../config/endpoints';
+import { apiRequest } from '../config/api'
+import { EndPOINTS } from '../config/endpoints'
 
 // MUI components for better UI
 import {
-  Box, Card, CardContent, Typography, Button, CircularProgress, 
+  Box, Card, CardContent, Typography, Button, CircularProgress,
   Radio, RadioGroup, FormControlLabel, TextField, Paper, Divider,
   Stepper, Step, StepLabel, Alert, LinearProgress, Container, Grid,
   IconButton, Chip, Tooltip, Pagination
@@ -50,23 +51,23 @@ const QuestionList = () => {
 
   const startExamSession = useCallback(async () => {
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
+      const sessionId = localStorage.getItem('sessionId');
+      if (!sessionId) {
         alert("You must be logged in to start the exam");
         return;
       }
-
-      const response = await axios.get(
-        `${API_BASE_URL}/api/exam-attendance/${examId}/attend`,
+      const page = 1;  // You can change this as per the requirement
+      const limit = 1;
+      const response = await apiRequest(EndPOINTS.examAttend(examId, page, limit),
         {
           headers: {
-            'Authorization': token
+            Authorization: sessionId
           }
         }
       );
 
-      console.log("Exam session started:", response.data);
-      
+      console.log("Exam session started:", response);
+
       // If the response includes exam duration, set it
       if (response.data && response.data.duration) {
         setTimeLeft(response.data.duration * 60); // Convert to seconds
@@ -81,42 +82,42 @@ const QuestionList = () => {
     try {
       setLoading(true);
       console.log(`Fetching questions for exam ID: ${examId}`);
-      
+
       const sessionId = localStorage.getItem('sessionId');
       const token = localStorage.getItem('token');
       const authHeader = token || sessionId;
-      
+
       if (!authHeader) {
         console.error("No authentication token found");
         alert("Authentication required. Please log in again.");
         navigate('/login');
         return;
       }
-      
+
       console.log("Using auth header:", authHeader);
-      
-      const response = await axios.get(`${API_BASE_URL}/api/exams/${examId}`, {
+
+      const response = await apiRequest(EndPOINTS.examQuestions(examId), {
         headers: {
-          'Authorization': authHeader,
+          Authorization: sessionId,
           'Content-Type': 'application/json'
         }
       });
-      
-      console.log("Exam data:", response.data);
-      
-      const data = response.data;
-      
+
+      console.log("Exam data:", response);
+
+      const data = response;
+
       if (!data) {
         console.log("No content returned from API");
         setQuestions([]);
         return;
       }
-      
+
       // Set exam title if available
       if (data.title) {
         setExamTitle(data.title);
       }
-      
+
       // Set exam duration if available
       if (data.duration && !isAdmin) {
         setTimeLeft(data.duration * 60); // Convert to seconds
@@ -126,7 +127,7 @@ const QuestionList = () => {
         setQuestions(data.sections.mcqs);
         return;
       }
-      
+
       // Fall back to other possible structures
       if (data && Array.isArray(data.questions)) {
         setQuestions(data.questions);
@@ -139,8 +140,8 @@ const QuestionList = () => {
           // Try to extract questions from exam object
           const possibleQuestions = [];
           for (const key in data) {
-            if (key.includes('question') || (Array.isArray(data[key]) && 
-                data[key].length > 0 && data[key][0].type)) {
+            if (key.includes('question') || (Array.isArray(data[key]) &&
+              data[key].length > 0 && data[key][0].type)) {
               possibleQuestions.push(...(Array.isArray(data[key]) ? data[key] : [data[key]]));
             }
           }
@@ -178,12 +179,12 @@ const QuestionList = () => {
             const autoSubmit = async () => {
               try {
                 setLoading(true);
-                const token = localStorage.getItem('token');
-                if (token) {
-                  await axios.post(
-                    `${API_BASE_URL}/api/exam-attendance/${examId}/complete`,
+                const sessionId = localStorage.getItem('sessionId');
+                if (sessionId) {
+                  await apiRequest(
+                    EndPOINTS.completeExam(examId),
                     { answers: userAnswers },
-                    { headers: { 'Authorization': token } }
+                    { headers: { 'Authorization': sessionId } }
                   );
                   setExamCompleted(true);
                 }
@@ -221,13 +222,13 @@ const QuestionList = () => {
         navigate('/login');
         return;
       }
-      
-      await axios.delete(`${API_BASE_URL}/api/questions/${id}`, {
+
+      await apiRequest(EndPOINTS.deleteExam(id), {
         headers: {
-          'Authorization': authHeader
+          Authorization: authHeader
         }
       });
-      
+
       setQuestions((prev) => prev.filter((q) => q._id !== id));
       alert("Question deleted successfully!");
     } catch (error) {
@@ -272,54 +273,65 @@ const QuestionList = () => {
   const handleSubmit = useCallback(async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('token');
-      if (!token) {
+      const sessionId = localStorage.getItem('sessionId');
+      if (!sessionId) {
         alert("You must be logged in to submit answers");
         setLoading(false);
         return;
       }
-
+     
+    
       console.log("Submitting answers:", {
         examId,
-        userId: user?._id,
+        userId: user.id,
         answers: userAnswers
       });
-
-      const completeResponse = await axios.post(
-        `${API_BASE_URL}/api/exam-attendance/${examId}/complete`,
+      console.log("answersssssssssssss", userAnswers);
+      const formattedAnswers = Object.entries(userAnswers).map(([questionId, answer]) => ({
+        questionId,
+        answer
+      }));
+      const completeResponse = await apiRequest(
+        EndPOINTS.answerSubmit(examId),
         {
-          answers: userAnswers
+          answers: formattedAnswers
         },
         {
           headers: {
-            'Authorization': token
+            Authorization: sessionId,
+            "Content-Type": "application/json"
           }
         }
       );
+      if (completeResponse) {
+        const completeExamRes = await apiRequest(EndPOINTS.completeExam(examId), {},
+          { headers: { Authorization: sessionId } }
+        )
+        console.log("Exam marked complete:", completeExamRes);
 
-      console.log("Completion response:", completeResponse.data);
-      
-      if (completeResponse.data) {
+        
         try {
-          const resultResponse = await axios.get(
-            `${API_BASE_URL}/api/exam-attendance/${examId}/result`,
+          const resultResponse = await apiRequest(
+            EndPOINTS.examResult(examId),
             {
               headers: {
-                'Authorization': token
+                Authorization: sessionId,
               }
             }
           );
-          
-          console.log("Result:", resultResponse.data);
-          setResults(resultResponse.data);
+
+          console.log("Result:", resultResponse);
+          setResults(resultResponse);
         } catch (resultError) {
           console.error("Error fetching result:", resultError);
         }
-        
+
         setExamCompleted(true);
       }
     } catch (error) {
       console.error("Error submitting answers:", error);
+      console.log("Error submitting answers: : ",error);
+      
       if (error.response) {
         console.error("Error response:", error.response.data);
         alert(`Failed to submit answers: ${error.response.data.message || 'Please try again.'}`);
@@ -332,7 +344,7 @@ const QuestionList = () => {
   }, [examId, user, userAnswers]);
 
   const handleAddQuestion = () => {
-    navigate(`/exam/${examId}/add-question`);
+    navigate(`/exam/${examId}`);
   };
 
   const formatTime = (seconds) => {
@@ -346,22 +358,22 @@ const QuestionList = () => {
     const score = results?.score || 0;
     const totalQuestions = results?.totalQuestions || questions.length;
     const percentage = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 0;
-    
+
     return (
       <Card elevation={3} sx={{ textAlign: 'center', p: 2, backgroundColor: '#f8f9fa' }}>
         <CardContent>
           <Typography variant="h4" fontWeight="bold" color="primary" gutterBottom>
             Exam Completed
           </Typography>
-          
+
           {results ? (
             <Box>
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', mb: 3 }}>
                 <Box sx={{ position: 'relative', display: 'inline-flex' }}>
-                  <CircularProgress 
-                    variant="determinate" 
-                    value={percentage} 
-                    size={120} 
+                  <CircularProgress
+                    variant="determinate"
+                    value={percentage}
+                    size={120}
                     thickness={5}
                     sx={{ color: percentage >= 60 ? 'success.main' : 'error.main' }}
                   />
@@ -383,17 +395,17 @@ const QuestionList = () => {
                   </Box>
                 </Box>
               </Box>
-              
+
               <Typography variant="h6" gutterBottom>
                 Your Score: <Box component="span" fontWeight="bold">{score}/{totalQuestions}</Box>
               </Typography>
-              
-              <Chip 
+
+              <Chip
                 label={results.passed ? "PASSED" : "FAILED"}
                 color={results.passed ? "success" : "error"}
                 sx={{ fontWeight: 'bold', fontSize: '1rem', py: 2, px: 3, mt: 2, mb: 3 }}
               />
-              
+
               <Box mt={4}>
                 <Button
                   variant="contained"
@@ -412,7 +424,7 @@ const QuestionList = () => {
               <Alert severity="success" sx={{ mb: 3 }}>
                 Your answers have been submitted successfully.
               </Alert>
-              
+
               <Button
                 variant="contained"
                 color="primary"
@@ -443,25 +455,25 @@ const QuestionList = () => {
 
   return (
     <Container maxWidth="md" sx={{ mt: 3, mb: 5 }}>
-      <Card sx={{ 
-        borderRadius: 2, 
-        overflow: 'hidden', 
+      <Card sx={{
+        borderRadius: 2,
+        overflow: 'hidden',
         boxShadow: '0 10px 30px rgba(0,0,0,0.1)',
         maxWidth: '800px',
         margin: '0 auto'
       }}>
-        <Box sx={{ 
-          bgcolor: 'primary.main', 
-          color: 'white', 
-          p: 2, 
-          display: 'flex', 
+        <Box sx={{
+          bgcolor: 'primary.main',
+          color: 'white',
+          p: 2,
+          display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center'
         }}>
           <Typography variant="h5" fontWeight="medium">
             {examTitle || "Exam Questions"}
           </Typography>
-          
+
           {!isAdmin && !examCompleted && timeLeft !== null && (
             <Box sx={{ display: 'flex', alignItems: 'center' }}>
               <Timer sx={{ mr: 1 }} />
@@ -471,7 +483,7 @@ const QuestionList = () => {
             </Box>
           )}
         </Box>
-        
+
         <CardContent sx={{ p: 0 }}>
           {isAdmin ? (
             <Box sx={{ p: 3 }}>
@@ -486,7 +498,7 @@ const QuestionList = () => {
                   Add New Question
                 </Button>
               </Box>
-              
+
               {questions.length === 0 ? (
                 <Paper sx={{ p: 4, textAlign: 'center', bgcolor: '#f5f5f5' }}>
                   <Help sx={{ fontSize: 60, color: 'text.secondary', mb: 2 }} />
@@ -507,14 +519,14 @@ const QuestionList = () => {
                       Showing {indexOfFirstQuestion + 1}-{Math.min(indexOfLastQuestion, questions.length)} of {questions.length}
                     </Typography>
                   </Box>
-                  
+
                   {currentQuestions.map((q, index) => (
-                    <Paper 
-                      key={q._id} 
-                      elevation={2} 
-                      sx={{ 
-                        mb: 3, 
-                        p: 3, 
+                    <Paper
+                      key={q._id}
+                      elevation={2}
+                      sx={{
+                        mb: 3,
+                        p: 3,
                         borderLeft: '4px solid #3f51b5',
                         transition: 'transform 0.2s',
                         '&:hover': {
@@ -527,41 +539,41 @@ const QuestionList = () => {
                         <Typography variant="h6">
                           Q{indexOfFirstQuestion + index + 1}: {q.questionText || q.text}
                         </Typography>
-                        <Chip 
-                          label={q.type} 
+                        <Chip
+                          label={q.type}
                           color={q.type === "MCQ" ? "primary" : "secondary"}
                           size="small"
                         />
                       </Box>
-                      
+
                       {q.type === "MCQ" ? (
                         <Box sx={{ ml: 2 }}>
                           <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
                             Options:
                           </Typography>
                           {q.options.map((opt, idx) => (
-                            <Box 
+                            <Box
                               key={idx}
-                              sx={{ 
-                                display: 'flex', 
-                                alignItems: 'center', 
+                              sx={{
+                                display: 'flex',
+                                alignItems: 'center',
                                 mb: 1,
                                 p: 1,
                                 borderRadius: 1,
                                 bgcolor: opt === q.correctAnswer ? 'rgba(76, 175, 80, 0.1)' : 'transparent'
                               }}
                             >
-                              <Radio 
-                                checked={opt === q.correctAnswer} 
+                              <Radio
+                                checked={opt === q.correctAnswer}
                                 size="small"
                                 color="success"
                                 disabled
                               />
                               <Typography>{opt}</Typography>
                               {opt === q.correctAnswer && (
-                                <Chip 
-                                  label="Correct" 
-                                  color="success" 
+                                <Chip
+                                  label="Correct"
+                                  color="success"
                                   size="small"
                                   sx={{ ml: 1 }}
                                 />
@@ -584,10 +596,10 @@ const QuestionList = () => {
                           />
                         </Box>
                       )}
-                      
+
                       <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
                         <Tooltip title="Delete Question">
-                          <IconButton 
+                          <IconButton
                             onClick={() => handleDelete(q._id)}
                             color="error"
                             size="small"
@@ -599,12 +611,12 @@ const QuestionList = () => {
                       </Box>
                     </Paper>
                   ))}
-                  
+
                   {questions.length > questionsPerPage && (
-                    <Box sx={{ 
-                      display: 'flex', 
-                      justifyContent: 'center', 
-                      alignItems: 'center', 
+                    <Box sx={{
+                      display: 'flex',
+                      justifyContent: 'center',
+                      alignItems: 'center',
                       mt: 3,
                       gap: 2
                     }}>
@@ -619,12 +631,12 @@ const QuestionList = () => {
                       >
                         Previous
                       </Button>
-                      
+
                       {/* Pagination component */}
-                      <Pagination 
-                        count={totalPages} 
-                        page={page} 
-                        onChange={handlePageChange} 
+                      <Pagination
+                        count={totalPages}
+                        page={page}
+                        onChange={handlePageChange}
                         color="primary"
                         size="large"
                         showFirstButton
@@ -635,7 +647,7 @@ const QuestionList = () => {
                           }
                         }}
                       />
-                      
+
                       {/* Next page button */}
                       <Button
                         variant="outlined"
@@ -660,12 +672,12 @@ const QuestionList = () => {
                 </Box>
               ) : questions.length > 0 ? (
                 <Box>
-                  <LinearProgress 
-                    variant="determinate" 
-                    value={(currentIndex / questions.length) * 100} 
+                  <LinearProgress
+                    variant="determinate"
+                    value={(currentIndex / questions.length) * 100}
                     sx={{ height: 6 }}
                   />
-                  
+
                   <Box sx={{ px: 3, pt: 3, pb: 1 }}>
                     <Grid container spacing={2} alignItems="center">
                       <Grid item xs={8}>
@@ -674,7 +686,7 @@ const QuestionList = () => {
                         </Typography>
                       </Grid>
                       <Grid item xs={4} textAlign="right">
-                        <Chip 
+                        <Chip
                           label={`${Object.keys(userAnswers).length}/${questions.length} Answered`}
                           color="primary"
                           size="small"
@@ -683,21 +695,21 @@ const QuestionList = () => {
                       </Grid>
                     </Grid>
                   </Box>
-                  
+
                   <Box sx={{ px: 3, mb: 2, overflowX: 'auto' }}>
-                    <Stepper 
-                      activeStep={currentIndex} 
+                    <Stepper
+                      activeStep={currentIndex}
                       alternativeLabel
                       nonLinear
-                      sx={{ 
+                      sx={{
                         minWidth: questions.length > 5 ? questions.length * 100 : '100%'
                       }}
                     >
                       {questions.map((q, index) => (
                         <Step key={q._id} completed={!!userAnswers[q._id]}>
-                          <StepLabel 
+                          <StepLabel
                             StepIconProps={{
-                              sx: { 
+                              sx: {
                                 cursor: 'pointer',
                                 color: userAnswers[q._id] ? 'success.main' : 'grey.400'
                               }
@@ -710,13 +722,13 @@ const QuestionList = () => {
                       ))}
                     </Stepper>
                   </Box>
-                  
+
                   <Divider />
-                  
+
                   <Box sx={{ p: 2 }}>
-                    <Paper elevation={0} sx={{ 
-                      p: 2, 
-                      bgcolor: '#f8f9fa', 
+                    <Paper elevation={0} sx={{
+                      p: 2,
+                      bgcolor: '#f8f9fa',
                       borderRadius: 2,
                       maxWidth: '700px',
                       margin: '0 auto'
@@ -772,10 +784,10 @@ const QuestionList = () => {
                       )}
                     </Paper>
                   </Box>
-                  
-                  <Box sx={{ 
+
+                  <Box sx={{
                     p: 2,
-                    display: 'flex', 
+                    display: 'flex',
                     justifyContent: 'space-between',
                     maxWidth: '700px',
                     margin: '0 auto'
@@ -789,13 +801,13 @@ const QuestionList = () => {
                     >
                       Previous
                     </Button>
-                    
+
                     <Box sx={{ display: 'flex', alignItems: 'center' }}>
                       <Typography variant="body2" sx={{ mx: 2, color: 'text.secondary' }}>
                         {currentIndex + 1} / {questions.length}
                       </Typography>
                     </Box>
-                    
+
                     <Button
                       variant="contained"
                       color="primary"
