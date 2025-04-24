@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import {
@@ -35,6 +36,8 @@ import {
   Dashboard,
   WorkspacePremium
 } from '@mui/icons-material';
+import { apiRequest } from '../config/api';
+import { EndPOINTS } from '../config/endpoints';
 
 const AdminDashboard = () => {
   const [certificateData, setCertificateData] = useState({
@@ -44,6 +47,7 @@ const AdminDashboard = () => {
     dateOfIssue: '',
     email: ''
   });
+   const { examId } = useParams();
   const [openDialog, setOpenDialog] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notification, setNotification] = useState({ open: false, message: '', severity: 'success' });
@@ -56,6 +60,19 @@ const AdminDashboard = () => {
     setOpenDialog(false);
   };
 
+
+  const fetchExamStats = async (examId) => {
+    try {
+      const response = await apiRequest(EndPOINTS.examStatics(examId)); // Use examId here
+      setStats({
+        totalUsers: response.data.totalUsers,
+        activeExams: response.data.activeExams,
+        totalCourses: response.data.totalCourses
+      });
+    } catch (error) {
+      console.error('Error fetching exam stats:', error);
+    }
+  };
   const handleCertificateChange = (e) => {
     const { name, value } = e.target;
     setCertificateData(prev => ({
@@ -108,6 +125,17 @@ const AdminDashboard = () => {
         </Button>
       </Box>
 
+
+      {/* <Box sx={{ mb: 3 }}>
+        <Button 
+          variant="contained" 
+          color="secondary" 
+          onClick={fetchExamStats}
+          disabled={loading || !examId} // Disable button if loading or no exam ID
+        >
+          Fetch Exam Stats
+        </Button>
+      </Box> */}
       {/* Quick Stats */}
       <Grid container spacing={2} sx={{ mb: 4 }}>
         <Grid item xs={12} sm={6} md={4}>

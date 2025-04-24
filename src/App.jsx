@@ -29,6 +29,7 @@ import ExamDashboard from './pages/ExamDashboard.jsx'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
 import AllExam from './pages/AllExam.jsx'
+import ExamHistory from './pages/ExamHistory.jsx'
 
 
 // Routes that should not display header and footer
@@ -94,7 +95,7 @@ useEffect(() => {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/exam-results/:examId" element={<ExamResults />} />
-
+        <Route path="/exam-history" element={<ExamHistory/>} />
         
         {/* Protected user routes with the sidebar layout */}
         <Route path="/dashboard" element={

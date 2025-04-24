@@ -291,6 +291,8 @@ const QuestionList = () => {
         questionId,
         answer
       }));
+      console.log("Exam id " , examId);
+      
       const completeResponse = await apiRequest(
         EndPOINTS.answerSubmit(examId),
         {

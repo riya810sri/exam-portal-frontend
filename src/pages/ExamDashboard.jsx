@@ -69,7 +69,7 @@ const handleDetailsClick = (label) => {
           url: `${EndPOINTS.examFetch.url}`,
         };
         
-        const response = await apiRequest(endpointWithQuery, null, {
+        const response = await apiRequest(endpointWithQuery,  {
           Authorization: sessionId,
         });
         

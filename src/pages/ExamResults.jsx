@@ -54,7 +54,7 @@ const ExamResults = () => {
           return;
         }
         
-        console.log('Fetching results from:', EndPOINTS.examResult(examId).url);
+        // console.log('Fetching results from:', EndPOINTS.examResult(examId).url);
         
         try {
           // First try with apiRequest
@@ -429,4 +429,3 @@ const ExamResults = () => {
 };
 
 export default ExamResults;
-

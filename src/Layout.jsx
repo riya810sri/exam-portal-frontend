@@ -77,6 +77,14 @@ const Layout = ({ children }) => {
           >
             <span className="flex items-center">All Exam</span>
           </Link>
+
+          <Link 
+            to="/exam-history" 
+            className={`block p-2 rounded mb-2 ${isActive('/exam-history') ? 'bg-gray-700' : 'hover:bg-gray-700'}`}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <span className="flex items-center">Exam History</span>
+          </Link>
           <Link 
             to="/support" 
             className={`block p-2 rounded mb-2 ${isActive('/support') ? 'bg-gray-700' : 'hover:bg-gray-700'}`}

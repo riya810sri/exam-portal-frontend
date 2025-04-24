@@ -65,5 +65,13 @@ export const EndPOINTS = {
         url: `${API_BASE_URL}/api/exam-attendance/${examId}/attend?page=${page}&limit=${limit}`,
         method: Methods.GET
     }),
+    examHistory : {
+        url:`${API_BASE_URL}/api/admin/exam-history`,
+        method:Methods.GET
+    },
+    examStatics : (examId) => ({
+        url:`${API_BASE_URL}/api/admin/${examId}/stats`,
+        method:Methods.GET
+    })
    
 }
