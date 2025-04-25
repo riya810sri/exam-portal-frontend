@@ -34,7 +34,9 @@ import {
   People,
   Security,
   Dashboard,
-  WorkspacePremium
+  WorkspacePremium,
+  HourglassEmpty as PendingIcon,
+  CheckCircleOutline as ApprovedIcon
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
@@ -125,17 +127,50 @@ const AdminDashboard = () => {
         </Button>
       </Box>
 
+      <Grid container spacing={4}>
+        {/* Quick Actions */}
+        <Grid item xs={12} md={4}>
+          <Paper sx={{ p: 3, height: '100%' }}>
+            <Typography variant="h6" gutterBottom>
+              Quick Actions
+            </Typography>
+            <Divider sx={{ mb: 2 }} />
+            <List>
+              <ListItem button component={Link} to="/exam/create-exam">
+                <ListItemIcon>
+                  <Add />
+                </ListItemIcon>
+                <ListItemText primary="Create Exam" />
+              </ListItem>
+              <ListItem button component={Link} to="/create-role">
+                <ListItemIcon>
+                  <People />
+                </ListItemIcon>
+                <ListItemText primary="Create Role" />
+              </ListItem>
+              <ListItem button component={Link} to="/assign-role">
+                <ListItemIcon>
+                  <Security />
+                </ListItemIcon>
+                <ListItemText primary="Assign Role" />
+              </ListItem>
+              <ListItem button component={Link} to="/pending-exams">
+                <ListItemIcon>
+                  <PendingIcon />
+                </ListItemIcon>
+                <ListItemText primary="Pending Exams" />
+              </ListItem>
+              <ListItem button component={Link} to="/approved-exams">
+                <ListItemIcon>
+                  <ApprovedIcon />
+                </ListItemIcon>
+                <ListItemText primary="Approved Exams" />
+              </ListItem>
+            </List>
+          </Paper>
+        </Grid>
+      </Grid>
 
-      {/* <Box sx={{ mb: 3 }}>
-        <Button 
-          variant="contained" 
-          color="secondary" 
-          onClick={fetchExamStats}
-          disabled={loading || !examId} // Disable button if loading or no exam ID
-        >
-          Fetch Exam Stats
-        </Button>
-      </Box> */}
       {/* Quick Stats */}
       <Grid container spacing={2} sx={{ mb: 4 }}>
         <Grid item xs={12} sm={6} md={4}>
@@ -381,4 +416,4 @@ const AdminDashboard = () => {
   );
 };
 
-export default AdminDashboard; 
+export default AdminDashboard;

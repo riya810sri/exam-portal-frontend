@@ -12,14 +12,18 @@ import {
   Divider,
   Skeleton,
   Alert,
-  CircularProgress
+  CircularProgress,
+  Chip
 } from '@mui/material';
 import {
   ViewList,
   BarChart,
   School,
   CalendarMonth,
-  QuestionAnswer
+  QuestionAnswer,
+  Check,
+  HourglassEmpty,
+  UpdateOutlined
 } from '@mui/icons-material';
 import { EndPOINTS } from '../config/endpoints';
 
@@ -31,72 +35,136 @@ const ExamDashboard = () => {
     availableExams: 0,
     completedExams: 0,
     averageScore: 0,
-    upcomingExams: 0
+    upcomingExams: 0,
+    pendingExams: 0
   });
  
   const user = JSON.parse(localStorage.getItem('user'));
-const navigate = useNavigate()
-const sessionId = localStorage.getItem('sessionId')
-const token = localStorage.getItem('token')
-console.log(sessionId);
+  const navigate = useNavigate();
+  const sessionId = localStorage.getItem('sessionId');
 
-const handleDetailsClick = (label) => {
-  switch (label) {
-    case "Available Exams":
-      navigate("/available-exams");
-      break;
-    case "Completed Exams":
-      navigate("/completed-exams");
-      break;
-    case "Average Score":
-      navigate("/score-summary");
-      break;
-    case "Upcoming Exams":
-      navigate("/upcoming-exams");
-      break;
-    default:
-      break;
-  }
-};
+  const handleDetailsClick = (label) => {
+    switch (label) {
+      case "Available Exams":
+        navigate("/available-exams");
+        break;
+      case "Completed Exams":
+        navigate("/exam-history");
+        break;
+      case "Pending Exams":
+        navigate("/pending-exams");
+        break;  
+      case "Average Score":
+        navigate("/score-summary");
+        break;
+      case "Upcoming Exams":
+        navigate("/upcoming-exams");
+        break;
+      default:
+        break;
+    }
+  };
 
   useEffect(() => {
     const fetchExams = async () => {
       setLoading(true);
-     
+      
       try {
-        const endpointWithQuery = {
-          ...EndPOINTS.examFetch,
-          url: `${EndPOINTS.examFetch.url}`,
-        };
+        // Fetch all exams
+        const response = await apiRequest(
+          EndPOINTS.examFetch,
+          null,
+          {
+            headers: {
+              Authorization: sessionId
+            }
+          }
+        );
         
-        const response = await apiRequest(endpointWithQuery,  {
-          Authorization: sessionId,
-        });
+        console.log("All exams response:", response);
         
-        
-        console.log("Response from ED1" , response);
-        
-        
-        
-        // const data = await response
-
-        // if (!response.ok) throw new Error(data.message || "Failed to fetch exams");
         if (!Array.isArray(response)) {
           throw new Error(response?.message || "Unexpected response format");
         }
-        const results = JSON.parse(localStorage.getItem("examResults")) || [];
-        const completedExams = results.length;
-        const totalScore = results.reduce((sum, exam) => sum + (exam.score || 0), 0);
-        const averageScore = completedExams > 0 ? Math.round(totalScore / completedExams) : 0;
 
-        const upcomingExams = response.filter(exam => new Date(exam.date) > new Date()).length;
-        const availableExams = response.length;
+        // Fetch pending exams
+        const pendingResponse = await apiRequest(
+          EndPOINTS.pendingExams,
+          null,
+          {
+            headers: {
+              Authorization: sessionId
+            }
+          }
+        );
+        
+        console.log("Pending exams response:", pendingResponse);
+        
+        const pendingExams = Array.isArray(pendingResponse) ? pendingResponse.length : 
+                           (pendingResponse && Array.isArray(pendingResponse.exams) ? pendingResponse.exams.length : 0);
+
+        // Fetch exam history/completed exams
+        const historyResponse = await apiRequest(
+          EndPOINTS.examHistory,
+          null,
+          {
+            headers: {
+              Authorization: sessionId
+            }
+          }
+        );
+        
+        console.log("Exam history response:", historyResponse);
+        
+        // Calculate stats
+        const completedExams = Array.isArray(historyResponse) ? historyResponse.length : 
+                              (historyResponse && Array.isArray(historyResponse.history) ? historyResponse.history.length : 0);
+        
+        // Calculate average score from completed exams
+        let totalScore = 0;
+        let scoreCount = 0;
+        
+        if (Array.isArray(historyResponse)) {
+          historyResponse.forEach(exam => {
+            if (exam.score !== undefined) {
+              totalScore += Number(exam.score);
+              scoreCount++;
+            }
+          });
+        } else if (historyResponse && Array.isArray(historyResponse.history)) {
+          historyResponse.history.forEach(exam => {
+            if (exam.score !== undefined) {
+              totalScore += Number(exam.score);
+              scoreCount++;
+            }
+          });
+        }
+        
+        const averageScore = scoreCount > 0 ? Math.round(totalScore / scoreCount) : 0;
+
+        // Filter for upcoming exams (published but not taken exams)
+        const publishedExams = response.filter(exam => exam.status === 'PUBLISHED');
+        const takenExamIds = [];
+        
+        if (Array.isArray(historyResponse)) {
+          historyResponse.forEach(exam => {
+            if (exam.examId) takenExamIds.push(exam.examId);
+          });
+        } else if (historyResponse && Array.isArray(historyResponse.history)) {
+          historyResponse.history.forEach(exam => {
+            if (exam.examId) takenExamIds.push(exam.examId);
+          });
+        }
+        
+        const upcomingExams = publishedExams.filter(exam => !takenExamIds.includes(exam._id)).length;
+        const availableExams = publishedExams.length;
 
         setStats({
           availableExams,
           completedExams,
           averageScore,
-          upcomingExams
+          upcomingExams,
+          pendingExams
         });
 
         setExams(response);
@@ -109,17 +177,16 @@ const handleDetailsClick = (label) => {
     };
 
     fetchExams();
-  }, []);
+  }, [sessionId]);
 
   const handleDeleteExam = async (examId) => {
     try {
       const data = await apiRequest(EndPOINTS.deleteExam(examId), {
         headers: {
-          Authorization:sessionId
+          Authorization: sessionId
         }
       });
 
-      // No need to call res.json() as apiRequest likely already handles this
       // Update the exams state to remove the deleted exam
       const updatedExams = exams.filter((exam) => exam._id !== examId);
       setExams(updatedExams);
@@ -127,6 +194,39 @@ const handleDetailsClick = (label) => {
     } catch (err) {
       console.error("Error deleting exam:", err);
       alert("Failed to delete exam");
+    }
+  };
+
+  const handleApproveExam = async (examId) => {
+    try {
+      setLoading(true);
+      const response = await apiRequest(
+        {
+          url: `${EndPOINTS.examFetch.url}/${examId}/approve`,
+          method: 'PATCH'
+        },
+        {},
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      console.log("Exam approval response:", response);
+      
+      // Update the exam status in the exams state
+      const updatedExams = exams.map(exam => 
+        exam._id === examId ? { ...exam, status: 'APPROVED' } : exam
+      );
+      
+      setExams(updatedExams);
+      alert("Exam approved successfully");
+    } catch (err) {
+      console.error("Error approving exam:", err);
+      alert("Failed to approve exam");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -153,32 +253,74 @@ const handleDetailsClick = (label) => {
         </Grid>
 
         {/* Stats */}
-        {[
-          { label: "Available Exams", value: stats.availableExams, icon: <ViewList />, color: '#4caf50' },
-          { label: "Completed Exams", value: stats.completedExams, icon: <BarChart />, color: '#f44336' },
-          { label: "Average Score", value: `${stats.averageScore}%`, icon: <School />, color: '#ff9800' },
-          { label: "Upcoming Exams", value: stats.upcomingExams, icon: <CalendarMonth />, color: '#2196f3' },
-        ].map((stat, idx) => (
-          <Grid key={idx} item xs={12} sm={6} md={3}>
-            <Paper sx={cardStyle(stat.color)}>
-              {React.isValidElement(stat.icon) &&
-                React.cloneElement(stat.icon, {
-                  sx: {
-                    fontSize: 40,
-                    color: stat.color || 'primary',
-                    mb: 1
-                  }
-                })}
-              <Typography variant="h6">{stat.label}</Typography>
+        <Grid container item spacing={3} sx={{ mt: 1 }}>
+          <Grid item xs={12} sm={6} md={4} lg>
+            <Paper sx={cardStyle('#4caf50')}>
+              <ViewList sx={{ fontSize: 40, color: '#4caf50', mb: 1 }} />
+              <Typography variant="h6">Available Exams</Typography>
               {loading ? (
                 <Skeleton width="60%" height={40} />
               ) : (
-                <Typography variant="h4" sx={{ fontWeight: 'bold', my: 1 }}>{stat.value}</Typography>
+                <Typography variant="h4" sx={{ fontWeight: 'bold', my: 1 }}>{stats.availableExams}</Typography>
               )}
-              <Button variant="text" size="small" onClick={()=>handleDetailsClick(stat.label)}>Details</Button>
+              <Button variant="text" size="small" onClick={() => handleDetailsClick("Available Exams")}>View All</Button>
             </Paper>
           </Grid>
-        ))}
+
+          <Grid item xs={12} sm={6} md={4} lg>
+            <Paper sx={cardStyle('#f44336')}>
+              <BarChart sx={{ fontSize: 40, color: '#f44336', mb: 1 }} />
+              <Typography variant="h6">Completed Exams</Typography>
+              {loading ? (
+                <Skeleton width="60%" height={40} />
+              ) : (
+                <Typography variant="h4" sx={{ fontWeight: 'bold', my: 1 }}>{stats.completedExams}</Typography>
+              )}
+              <Button variant="text" size="small" onClick={() => handleDetailsClick("Completed Exams")}>View History</Button>
+            </Paper>
+          </Grid>
+
+          <Grid item xs={12} sm={6} md={4} lg>
+            <Paper sx={cardStyle('#ff9800')}>
+              <School sx={{ fontSize: 40, color: '#ff9800', mb: 1 }} />
+              <Typography variant="h6">Average Score</Typography>
+              {loading ? (
+                <Skeleton width="60%" height={40} />
+              ) : (
+                <Typography variant="h4" sx={{ fontWeight: 'bold', my: 1 }}>{stats.averageScore}%</Typography>
+              )}
+              <Button variant="text" size="small" onClick={() => handleDetailsClick("Average Score")}>Details</Button>
+            </Paper>
+          </Grid>
+
+          <Grid item xs={12} sm={6} md={4} lg>
+            <Paper sx={cardStyle('#2196f3')}>
+              <UpdateOutlined sx={{ fontSize: 40, color: '#2196f3', mb: 1 }} />
+              <Typography variant="h6">Upcoming Exams</Typography>
+              {loading ? (
+                <Skeleton width="60%" height={40} />
+              ) : (
+                <Typography variant="h4" sx={{ fontWeight: 'bold', my: 1 }}>{stats.upcomingExams}</Typography>
+              )}
+              <Button variant="text" size="small" onClick={() => handleDetailsClick("Upcoming Exams")}>View All</Button>
+            </Paper>
+          </Grid>
+
+          {user?.role === 'admin' && (
+            <Grid item xs={12} sm={6} md={4} lg>
+              <Paper sx={cardStyle('#9c27b0')}>
+                <HourglassEmpty sx={{ fontSize: 40, color: '#9c27b0', mb: 1 }} />
+                <Typography variant="h6">Pending Exams</Typography>
+                {loading ? (
+                  <Skeleton width="60%" height={40} />
+                ) : (
+                  <Typography variant="h4" sx={{ fontWeight: 'bold', my: 1 }}>{stats.pendingExams}</Typography>
+                )}
+                <Button variant="text" size="small" onClick={() => handleDetailsClick("Pending Exams")}>View All</Button>
+              </Paper>
+            </Grid>
+          )}
+        </Grid>
 
         {/* Admin-only Exam List */}
         {user?.role === 'admin' && (
@@ -195,27 +337,64 @@ const handleDetailsClick = (label) => {
               {exams.map((exam) => (
                 <Grid item xs={12} md={6} key={exam._id}>
                   <Paper sx={{ p: 2 }}>
-                    <Typography variant="h6">{exam.title}</Typography>
-                    <Typography variant="body2" sx={{ mb: 1 }}>Created By: {exam.createdBy}</Typography>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                      <Typography variant="h6">{exam.title}</Typography>
+                      <Chip 
+                        label={exam.status || 'PENDING'} 
+                        color={exam.status === 'APPROVED' ? 'success' : exam.status === 'PUBLISHED' ? 'primary' : 'warning'}
+                        size="small"
+                      />
+                    </Box>
+                    <Typography variant="body2" sx={{ mb: 1 }}>
+                      Created By: {exam.createdBy?.username || (typeof exam.createdBy === 'object' ? 'Unknown' : exam.createdBy)}
+                    </Typography>
 
-                    {user._id === exam.createdBy && (
-                      <Box sx={{ display: 'flex', gap: 2 }}>
+                    <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                      {user._id === (exam.createdBy?._id || exam.createdBy) && (
+                        <>
+                          <Button
+                            variant="contained"
+                            color="error"
+                            onClick={() => handleDeleteExam(exam._id)}
+                            size="small"
+                          >
+                            Delete
+                          </Button>
+                          <Button
+                            variant="contained"
+                            component={Link}
+                            to={`/exam/${exam._id}`}
+                            size="small"
+                          >
+                            Add Question
+                          </Button>
+                        </>
+                      )}
+                      
+                      {/* Add Approve button for admins when exam status is PENDING */}
+                      {user?.role === 'admin' && (exam.status === 'PENDING' || !exam.status) && (
                         <Button
                           variant="contained"
-                          color="error"
-                          onClick={() => handleDeleteExam(exam._id)}
+                          color="success"
+                          startIcon={<Check />}
+                          onClick={() => handleApproveExam(exam._id)}
+                          disabled={loading}
+                          size="small"
                         >
-                          Delete
+                          Approve
                         </Button>
-                        <Button
-                          variant="contained"
-                          component={Link}
-                          to={`/admin/exams/${exam._id}/add-question`}
-                        >
-                          Add Question
-                        </Button>
-                      </Box>
-                    )}
+                      )}
+                      
+                      {/* View button for all exams */}
+                      <Button
+                        variant="outlined"
+                        component={Link}
+                        to={`/exam/${exam._id}`}
+                        size="small"
+                      >
+                        View Details
+                      </Button>
+                    </Box>
                   </Paper>
                 </Grid>
               ))}
@@ -233,7 +412,7 @@ const handleDetailsClick = (label) => {
                 <Typography paragraph>If you're having trouble with any aspect of your exams, our support team is ready to assist you.</Typography>
                 <Box sx={{ display: 'flex', gap: 2 }}>
                   <Button variant="outlined" startIcon={<QuestionAnswer />} component={Link} to="/support">Contact Support</Button>
-                  <Button variant="outlined" component={Link} to="/my-courses">My Courses</Button>
+                  <Button variant="outlined" component={Link} to="/my-exam">My Exams</Button>
                 </Box>
               </Grid>
               <Grid item xs={12} md={4}>

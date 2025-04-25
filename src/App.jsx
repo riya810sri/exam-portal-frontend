@@ -30,7 +30,8 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
 import AllExam from './pages/AllExam.jsx'
 import ExamHistory from './pages/ExamHistory.jsx'
-
+import PendingExams from './pages/PendingExams.jsx'
+import ApprovedExams from './pages/ApprovedExams.jsx'
 
 // Routes that should not display header and footer
 const noHeaderFooterRoutes = ['/attend-exam'];
@@ -165,6 +166,24 @@ useEffect(() => {
           <ProtectedAdminRoute>
             <Layout>
               <AdminDashboard />
+            </Layout>
+          </ProtectedAdminRoute>
+        } />
+        
+        {/* Add the new Approved Exams route */}
+        <Route path="/approved-exams" element={
+          <ProtectedAdminRoute>
+            <Layout>
+              <ApprovedExams />
+            </Layout>
+          </ProtectedAdminRoute>
+        } />
+        
+        {/* Pending Exams route */}
+        <Route path="/pending-exams" element={
+          <ProtectedAdminRoute>
+            <Layout>
+              <PendingExams />
             </Layout>
           </ProtectedAdminRoute>
         } />

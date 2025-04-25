@@ -174,23 +174,35 @@ const AttendExam = () => {
     try {
       setSubmitting(true);
       
-      // Get auth token from localStorage
-      const token = localStorage.getItem('token');
+      // Get sessionId from localStorage
+      const sessionId = localStorage.getItem('sessionId');
       
-      if (!token) {
+      if (!sessionId) {
         setError('You must be logged in to submit answers');
         setSubmitting(false);
         return;
       }
       
-      const response = await apiRequest(EndPOINTS.answerSubmit(examId), {
+      // Prepare request data and headers
+      const requestData = {
         questionId: currentQuestion._id,
-        selectedAnswer
-      }, {
-        headers: {
-          'Authorization': `Bearer ${token}`
+        selectedAnswer: selectedAnswer
+      };
+      
+      console.log('Submitting answer:', requestData);
+      
+      const response = await apiRequest(
+        EndPOINTS.answerSubmit(examId),
+        requestData,
+        {
+          headers: {
+            'Authorization': sessionId,
+            'Content-Type': 'application/json'
+          }
         }
-      });
+      );
+      
+      console.log('Answer submission response:', response);
       
       // Clear any error
       setError('');
@@ -201,11 +213,7 @@ const AttendExam = () => {
       }
     } catch (err) {
       console.error('Error submitting answer:', err);
-      if (err.response && err.response.status === 401) {
-        setError('Session expired. Please login again.');
-      } else {
-        setError('Failed to submit answer. Please try again.');
-      }
+      setError('Failed to submit answer. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -223,32 +231,38 @@ const AttendExam = () => {
     try {
       setSubmitting(true);
       
-      // Get auth token from localStorage
-      const token = localStorage.getItem('token');
+      // Get sessionId from localStorage
+      const sessionId = localStorage.getItem('sessionId');
       
-      if (!token) {
+      if (!sessionId) {
         setError('You must be logged in to complete the exam');
         setSubmitting(false);
         return;
       }
       
-      const response = await apiRequest(EndPOINTS.completeExam(examId), {}, {
-        headers: {
-          'Authorization': `Bearer ${token}`
+      console.log('Completing exam with ID:', examId);
+      
+      const response = await apiRequest(
+        EndPOINTS.completeExam(examId),
+        {}, // Empty data object for POST request
+        {
+          headers: {
+            'Authorization': sessionId,
+            'Content-Type': 'application/json'
+          }
         }
-      });
+      );
+      
+      console.log('Exam completion response:', response);
       
       if (response) {
+        alert('Exam completed successfully!');
         // Navigate to results page immediately after completion
         navigate(`/exam-results/${examId}`);
       }
     } catch (err) {
       console.error('Error completing exam:', err);
-      if (err.response && err.response.status === 401) {
-        setError('Session expired. Please login again.');
-      } else {
-        setError('Failed to complete exam. Please try again.');
-      }
+      setError('Failed to complete exam. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -363,234 +377,123 @@ const AttendExam = () => {
   };
   
   // Render exam interface
-  // const renderExamInterface = () => {
-  //   if (!currentQuestion) return null;
-    
-  //   return (
-  //     <Container maxWidth="md" sx={{ mt: 2, mb: 4 }}>
-  //       <Paper elevation={3} sx={{ p: { xs: 2, md: 4 } }}>
-  //         {/* Exam header */}
-  //         <Box sx={{ mb: 3 }}>
-  //           <Typography variant="h5" gutterBottom>
-  //             {examStatus.title}
-  //           </Typography>
-            
-  //           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 2 }}>
-  //             <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center' }}>
-  //               <AccessTime fontSize="small" sx={{ mr: 0.5 }} />
-  //               Time Remaining: {formatTime(timeRemaining)}
-  //             </Typography>
-              
-  //             <Chip 
-  //               label={`Question ${currentPage} of ${examStatus.totalPages}`} 
-  //               variant="outlined" 
-  //               size="small"
-  //             />
-  //           </Box>
-            
-  //           <LinearProgress 
-  //             variant="determinate" 
-  //             value={calculateProgress()} 
-  //             sx={{ height: 10, borderRadius: 5 }}
-  //           />
-  //         </Box>
-          
-  //         {/* Question */}
-  //         <Box sx={{ mb: 4 }}>
-  //           <Card variant="outlined" sx={{ mb: 3 }}>
-  //             <CardContent>
-  //               <Typography variant="h6" gutterBottom>
-  //                 {currentQuestion.text}
-  //               </Typography>
-  //             </CardContent>
-  //           </Card>
-            
-  //           <FormControl component="fieldset" sx={{ width: '100%' }}>
-  //             <FormLabel component="legend">Select your answer:</FormLabel>
-  //             <RadioGroup 
-  //               name="answer-options" 
-  //               value={selectedAnswer} 
-  //               onChange={handleAnswerChange}
-  //               sx={{ mt: 2 }}
-  //             >
-  //               {currentQuestion.options && currentQuestion.options.map((option, index) => (
-  //                 <FormControlLabel 
-  //                   key={index} 
-  //                   value={option} 
-  //                   control={<Radio />} 
-  //                   label={option}
-  //                   sx={{ 
-  //                     mb: 1, 
-  //                     p: 1, 
-  //                     border: '1px solid #eee', 
-  //                     borderRadius: 1,
-  //                     '&:hover': {
-  //                       backgroundColor: 'rgba(0, 0, 0, 0.04)'
-  //                     }
-  //                   }}
-  //                 />
-  //               ))}
-  //             </RadioGroup>
-  //           </FormControl>
-  //         </Box>
-          
-  //         {/* Navigation buttons */}
-  //         <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-  //           <Button
-  //             variant="outlined"
-  //             onClick={handlePrevQuestion}
-  //             startIcon={<ArrowBack />}
-  //             disabled={currentPage === 1 || submitting}
-  //           >
-  //             Previous
-  //           </Button>
-            
-  //           {currentPage < examStatus.totalPages ? (
-  //             <Button
-  //               variant="contained"
-  //               color="primary"
-  //               onClick={handleAnswerSubmit}
-  //               endIcon={<ArrowForward />}
-  //               disabled={!selectedAnswer || submitting}
-  //             >
-  //               {submitting ? 'Saving...' : 'Next'}
-  //             </Button>
-  //           ) : (
-  //             <Button
-  //               variant="contained"
-  //               color="success"
-  //               onClick={handleCompleteExam}
-  //               endIcon={<Done />}
-  //               disabled={!selectedAnswer || submitting}
-  //             >
-  //               {submitting ? 'Submitting...' : 'Complete Exam'}
-  //             </Button>
-  //           )}
-  //         </Box>
-  //       </Paper>
-  //     </Container>
-  //   );
-  // };
-  
+  const renderExamInterface = () => {
+    if (!currentQuestion) return null;
 
-  // Render exam interface
-const renderExamInterface = () => {
-  if (!currentQuestion) return null;
-
-  return (
-    <Container maxWidth="md" sx={{ mt: 2, mb: 4 }}>
-      <Paper elevation={3} sx={{ p: { xs: 2, md: 4 } }}>
-        {/* Exam header */}
-        <Box sx={{ mb: 3 }}>
-          <Typography variant="h5" gutterBottom>
-            {examStatus.title}
-          </Typography>
-
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              mb: 2
-            }}
-          >
-            <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center' }}>
-              <AccessTime fontSize="small" sx={{ mr: 0.5 }} />
-              Time Remaining: {formatTime(timeRemaining)}
+    return (
+      <Container maxWidth="md" sx={{ mt: 2, mb: 4 }}>
+        <Paper elevation={3} sx={{ p: { xs: 2, md: 4 } }}>
+          {/* Exam header */}
+          <Box sx={{ mb: 3 }}>
+            <Typography variant="h5" gutterBottom>
+              {examStatus?.title || 'Exam'}
             </Typography>
 
-            <Chip
-              label={`Question ${currentPage} of ${examStatus.totalPages}`}
-              variant="outlined"
-              size="small"
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                mb: 2
+              }}
+            >
+              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center' }}>
+                <AccessTime fontSize="small" sx={{ mr: 0.5 }} />
+                Time Remaining: {formatTime(timeRemaining)}
+              </Typography>
+
+              <Chip
+                label={`Question ${currentPage} of ${examStatus?.totalPages || 0}`}
+                variant="outlined"
+                size="small"
+              />
+            </Box>
+
+            <LinearProgress
+              variant="determinate"
+              value={calculateProgress()}
+              sx={{ height: 10, borderRadius: 5 }}
             />
           </Box>
 
-          <LinearProgress
-            variant="determinate"
-            value={calculateProgress()}
-            sx={{ height: 10, borderRadius: 5 }}
-          />
-        </Box>
+          {/* Question */}
+          <Box sx={{ mb: 4 }}>
+            <Card variant="outlined" sx={{ mb: 3 }}>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>
+                  Question {currentPage}: {currentQuestion.text}
+                </Typography>
+              </CardContent>
+            </Card>
 
-        {/* Question */}
-        <Box sx={{ mb: 4 }}>
-          <Card variant="outlined" sx={{ mb: 3 }}>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                Question {currentPage}: {currentQuestion.text}
-              </Typography>
-            </CardContent>
-          </Card>
+            <FormControl component="fieldset" sx={{ width: '100%' }}>
+              <FormLabel component="legend">Select your answer:</FormLabel>
+              <RadioGroup
+                name="answer-options"
+                value={selectedAnswer}
+                onChange={handleAnswerChange}
+                sx={{ mt: 2 }}
+              >
+                {currentQuestion.options &&
+                  currentQuestion.options.map((option, index) => (
+                    <FormControlLabel
+                      key={index}
+                      value={option}
+                      control={<Radio />}
+                      label={option}
+                      sx={{
+                        mb: 1,
+                        p: 1,
+                        border: '1px solid #eee',
+                        borderRadius: 1,
+                        '&:hover': {
+                          backgroundColor: 'rgba(0, 0, 0, 0.04)'
+                        }
+                      }}
+                    />
+                  ))}
+              </RadioGroup>
+            </FormControl>
+          </Box>
 
-          <FormControl component="fieldset" sx={{ width: '100%' }}>
-            <FormLabel component="legend">Select your answer:</FormLabel>
-            <RadioGroup
-              name="answer-options"
-              value={selectedAnswer}
-              onChange={handleAnswerChange}
-              sx={{ mt: 2 }}
-            >
-              {currentQuestion.options &&
-                currentQuestion.options.map((option, index) => (
-                  <FormControlLabel
-                    key={index}
-                    value={option}
-                    control={<Radio />}
-                    label={option}
-                    sx={{
-                      mb: 1,
-                      p: 1,
-                      border: '1px solid #eee',
-                      borderRadius: 1,
-                      '&:hover': {
-                        backgroundColor: 'rgba(0, 0, 0, 0.04)'
-                      }
-                    }}
-                  />
-                ))}
-            </RadioGroup>
-          </FormControl>
-        </Box>
-
-        {/* Navigation buttons */}
-        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-          <Button
-            variant="outlined"
-            onClick={handlePrevQuestion}
-            startIcon={<ArrowBack />}
-            disabled={currentPage === 1 || submitting}
-          >
-            Previous
-          </Button>
-
-          {currentPage < examStatus.totalPages ? (
+          {/* Navigation buttons */}
+          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
             <Button
-              variant="contained"
-              color="primary"
-              onClick={handleAnswerSubmit}
-              endIcon={<ArrowForward />}
-              disabled={!selectedAnswer || submitting}
+              variant="outlined"
+              onClick={handlePrevQuestion}
+              startIcon={<ArrowBack />}
+              disabled={currentPage === 1 || submitting}
             >
-              {submitting ? 'Saving...' : 'Next...'}
+              Previous
             </Button>
-          ) : (
-            <Button
-              variant="contained"
-              color="success"
-              onClick={handleCompleteExam}
-              endIcon={<Done />}
-              disabled={submitting}
-            >
-              {submitting ? 'Submitting...' : 'Complete Exam'}
-            </Button>
-          )}
-        </Box>
-      </Paper>
-    </Container>
-  );
-};
+
+            {currentPage < (examStatus?.totalPages || 0) ? (
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={handleAnswerSubmit}
+                endIcon={<ArrowForward />}
+                disabled={!selectedAnswer || submitting}
+              >
+                {submitting ? 'Saving...' : 'Submit Question'}
+              </Button>
+            ) : (
+              <Button
+                variant="contained"
+                color="success"
+                onClick={handleCompleteExam}
+                endIcon={<Done />}
+                disabled={submitting}
+              >
+                {submitting ? 'Submitting...' : 'Complete Exam'}
+              </Button>
+            )}
+          </Box>
+        </Paper>
+      </Container>
+    );
+  };
 
   if (loading && !currentQuestion && !examResult) {
     return (
@@ -615,4 +518,4 @@ const renderExamInterface = () => {
   );
 };
 
-export default AttendExam; 
+export default AttendExam;

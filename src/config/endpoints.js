@@ -24,6 +24,14 @@ export const EndPOINTS = {
         url:`${API_BASE_URL}/api/exams`,
         method:Methods.GET
     },
+    pendingExams: {
+        url: `${API_BASE_URL}/api/exams/pending`,
+        method: Methods.GET
+    },
+    approvedExams: {
+        url: `${API_BASE_URL}/api/exams/approved`,
+        method: Methods.GET
+    },
     questionForm:{
         url:`${API_BASE_URL}/api/questions`,
         method:Methods.POST
@@ -72,6 +80,13 @@ export const EndPOINTS = {
     examStatics : (examId) => ({
         url:`${API_BASE_URL}/api/admin/${examId}/stats`,
         method:Methods.GET
+    }),
+    examApprove: (examId) => ({
+        url: `${EndPOINTS.examFetch.url}/${examId}/approve`,
+        method: 'PATCH'
+    }),
+    examPublish: (examId) => ({
+        url: `${API_BASE_URL}/api/exams/${examId}/publish`,
+        method: Methods.PATCH
     })
-   
 }

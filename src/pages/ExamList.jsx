@@ -1,22 +1,60 @@
-import { useEffect, useState } from "react";
-import axios from "axios";
-import { Link } from "react-router-dom";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "../config/api";
 import { EndPOINTS } from "../config/endpoints";
+import {
+  Container,
+  Typography,
+  Box,
+  Grid,
+  Card,
+  CardContent,
+  CardActions,
+  Button,
+  CircularProgress,
+  Alert,
+  Divider,
+  Chip
+} from '@mui/material';
+import { School, Timer, Assignment, EventNote } from '@mui/icons-material';
 
 const ExamList = () => {
   const [exams, setExams] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const navigate = useNavigate()
+  const navigate = useNavigate();
+
   useEffect(() => {
     const fetchExams = async () => {
       try {
         setLoading(true);
-        const response = await apiRequest(EndPOINTS.examFetch);
+        
+        // Get session ID for authorization
+        const sessionId = localStorage.getItem('sessionId');
+        if (!sessionId) {
+          setError('You need to be logged in to view exams');
+          setLoading(false);
+          return;
+        }
+        
+        const response = await apiRequest(
+          EndPOINTS.examFetch, 
+          null, 
+          {
+            headers: {
+              'Authorization': sessionId
+            }
+          }
+        );
+        
         console.log("Exams Response: ", response);
-        setExams(response);
+        
+        if (Array.isArray(response)) {
+          setExams(response);
+        } else {
+          console.error("Unexpected response format:", response);
+          setError("Unexpected data format received from server");
+        }
       } catch (error) {
         console.error('Error fetching exams:', error);
         setError('Failed to load exams. Please try again later.');
@@ -24,40 +62,130 @@ const ExamList = () => {
         setLoading(false);
       }
     };
+    
     fetchExams();
   }, []);
+  
   const handleRedirect = () => {  
     navigate("/admin");  
   };
-  return (
-    <div className="max-w-4xl mx-auto mt-10">
-      <h2 className="text-2xl font-bold mb-4">All Exams</h2>
-      {exams.length === 0 ? (
 
-         <div>
-         <p>No exams available.</p>
-         <button 
-           onClick={handleRedirect} 
-           className="bg-blue-500 text-white p-2 mt-4 rounded"
-         >
-           Return to Admin Dashboard
-         </button>
-       </div>
-      ) : (
-        <div className="grid gap-4">
-          {exams.map((exam) => (
-            <div key={exam._id} className="border p-4 rounded-lg shadow-lg">
-              <h3 className="text-xl font-bold">{exam.title}</h3>
-              <p className="text-gray-600">{exam.description}</p>
-              <p className="text-sm text-gray-500">Duration: {exam.duration} minutes</p>
-              <Link to={`/exam/${exam._id}`} className="text-blue-500 mt-2 inline-block">
-                View Details
-              </Link>
-            </div>
-          ))}
-        </div>
+  const getQuestionCount = (exam) => {
+    if (exam.sections && exam.sections.mcqs) {
+      return exam.sections.mcqs.length;
+    }
+    
+    return '?';
+  };
+
+  if (loading) {
+    return (
+      <Container maxWidth="lg" sx={{ mt: 4, display: 'flex', justifyContent: 'center' }}>
+        <CircularProgress size={60} />
+      </Container>
+    );
+  }
+
+  return (
+    <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
+        <Typography variant="h4" fontWeight="medium">
+          All Exams
+        </Typography>
+        
+        <Button 
+          variant="contained"
+          onClick={handleRedirect}
+        >
+          Return to Admin Dashboard
+        </Button>
+      </Box>
+      
+      {error && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          {error}
+        </Alert>
       )}
-    </div>
+      
+      {exams.length === 0 ? (
+        <Alert severity="info">
+          No exams available.
+        </Alert>
+      ) : (
+        <Grid container spacing={3}>
+          {exams.map((exam) => (
+            <Grid item key={exam._id} xs={12} sm={6} md={4}>
+              <Card 
+                sx={{ 
+                  height: '100%', 
+                  display: 'flex', 
+                  flexDirection: 'column',
+                  transition: 'transform 0.2s ease-in-out',
+                  '&:hover': {
+                    transform: 'translateY(-5px)',
+                    boxShadow: '0 8px 16px rgba(0,0,0,0.1)'
+                  }
+                }}
+              >
+                <CardContent sx={{ flexGrow: 1 }}>
+                  <Typography variant="h5" component="h2" gutterBottom>
+                    {exam.title}
+                  </Typography>
+                  
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    {exam.description || 'No description available'}
+                  </Typography>
+                  
+                  <Divider sx={{ my: 1.5 }} />
+                  
+                  <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                    <Timer fontSize="small" color="action" sx={{ mr: 1 }} />
+                    <Typography variant="body2">
+                      Duration: {exam.duration} minutes
+                    </Typography>
+                  </Box>
+                  
+                  <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                    <Assignment fontSize="small" color="action" sx={{ mr: 1 }} />
+                    <Typography variant="body2">
+                      Questions: {getQuestionCount(exam)}
+                    </Typography>
+                  </Box>
+                  
+                  <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                    <EventNote fontSize="small" color="action" sx={{ mr: 1 }} />
+                    <Typography variant="body2">
+                      Created: {new Date(exam.createdAt).toLocaleDateString()}
+                    </Typography>
+                  </Box>
+                  
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-start', mt: 1 }}>
+                    <Chip 
+                      label={exam.status}
+                      color={exam.status === 'PUBLISHED' ? 'success' : 'primary'}
+                      size="small"
+                      variant="outlined"
+                    />
+                  </Box>
+                </CardContent>
+                
+                <CardActions>
+                  <Button 
+                    component={Link} 
+                    to={`/exam/${exam._id}`} 
+                    variant="contained" 
+                    color="primary"
+                    fullWidth
+                  >
+                    View Details
+                  </Button>
+                </CardActions>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
+      )}
+    </Container>
   );
 };
 

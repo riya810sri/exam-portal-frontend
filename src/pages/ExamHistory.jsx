@@ -1,23 +1,55 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
+import {
+  Container,
+  Typography,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  CircularProgress,
+  Alert,
+  Box,
+  Chip
+} from '@mui/material';
+import { format } from 'date-fns';
+
 const ExamHistory = () => {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     const fetchExamHistory = async () => {
-        const sessionId = localStorage.getItem('sessionId');
+      const sessionId = localStorage.getItem('sessionId');
       try {
-        const res = await apiRequest(EndPOINTS.examHistory,{
-             headers: { Authorization: sessionId }
-        });
-        console.log("Exam his",res);
+        setLoading(true);
+        const response = await apiRequest(
+          EndPOINTS.examHistory,
+          null,
+          { headers: { Authorization: sessionId } }
+        );
         
-        setHistory(res);
+        console.log("Exam history response:", response);
+        
+        if (Array.isArray(response)) {
+          setHistory(response);
+        } else if (response && Array.isArray(response.history)) {
+          // If the API returns data in a nested structure
+          setHistory(response.history);
+        } else {
+          // If we got a response but it's not in expected format
+          console.error("Unexpected response format:", response);
+          setError("The exam history data format is unexpected. Please try again later.");
+          setHistory([]);
+        }
       } catch (error) {
         console.error('Error fetching exam history:', error);
+        setError("Failed to load exam history. Please try again later.");
       } finally {
         setLoading(false);
       }
@@ -26,32 +58,86 @@ const ExamHistory = () => {
     fetchExamHistory();
   }, []);
 
-  if (loading) return <p>Loading...</p>;
+  const formatDate = (dateString) => {
+    try {
+      return format(new Date(dateString), 'MMM d, yyyy h:mm a');
+    } catch (error) {
+      return dateString || 'N/A';
+    }
+  };
+
+  if (loading) {
+    return (
+      <Container maxWidth="lg" sx={{ mt: 4, display: 'flex', justifyContent: 'center' }}>
+        <CircularProgress size={60} />
+      </Container>
+    );
+  }
 
   return (
-    <div className="p-6">
-      <h2 className="text-2xl font-bold mb-4">Exam History</h2>
-      <table className="w-full border border-gray-900">
-        <thead>
-          <tr className="bg-gray-900">
-            <th className="p-2 border">Username</th>
-            <th className="p-2 border">Exam Name</th>
-            <th className="p-2 border">Score</th>
-            <th className="p-2 border">Date</th>
-          </tr>
-        </thead>
-        <tbody>
-          {history.map((record, idx) => (
-            <tr key={idx}>
-              <td className="p-2 border">{record.username}</td>
-              <td className="p-2 border">{record.examTitle}</td>
-              <td className="p-2 border">{record.score}</td>
-              <td className="p-2 border">{new Date(record.date).toLocaleString()}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
+      <Typography variant="h4" gutterBottom>
+        Exam History
+      </Typography>
+      
+      {error && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          {error}
+        </Alert>
+      )}
+      
+      {history.length === 0 ? (
+        <Alert severity="info">
+          No exam history found.
+        </Alert>
+      ) : (
+        <TableContainer component={Paper} elevation={2}>
+          <Table>
+            <TableHead>
+              <TableRow sx={{ backgroundColor: 'primary.main' }}>
+                <TableCell sx={{ color: 'white', fontWeight: 'bold' }}>Username</TableCell>
+                <TableCell sx={{ color: 'white', fontWeight: 'bold' }}>Exam Name</TableCell>
+                <TableCell sx={{ color: 'white', fontWeight: 'bold' }}>Score</TableCell>
+                <TableCell sx={{ color: 'white', fontWeight: 'bold' }}>Result</TableCell>
+                <TableCell sx={{ color: 'white', fontWeight: 'bold' }}>Date</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {history.map((record, idx) => (
+                <TableRow key={idx} hover>
+                  <TableCell>{record.username || record.user?.username || 'N/A'}</TableCell>
+                  <TableCell>{record.examTitle || record.exam?.title || 'N/A'}</TableCell>
+                  <TableCell>
+                    {record.score !== undefined ? (
+                      <Box>
+                        <Typography variant="body2" fontWeight="medium">
+                          {record.score} / {record.totalQuestions || record.total || '?'}
+                        </Typography>
+                        {record.percentage && (
+                          <Typography variant="caption" color="text.secondary">
+                            ({record.percentage}%)
+                          </Typography>
+                        )}
+                      </Box>
+                    ) : 'N/A'}
+                  </TableCell>
+                  <TableCell>
+                    {record.result && (
+                      <Chip 
+                        label={record.result === 'pass' ? 'PASSED' : 'FAILED'} 
+                        color={record.result === 'pass' ? 'success' : 'error'}
+                        size="small"
+                      />
+                    )}
+                  </TableCell>
+                  <TableCell>{formatDate(record.date || record.createdAt || record.completedAt)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+    </Container>
   );
 };
 

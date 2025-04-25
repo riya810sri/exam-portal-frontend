@@ -19,8 +19,6 @@ import {
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
 
-// ... import statements remain the same
-
 const CreateExam = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -30,6 +28,9 @@ const CreateExam = () => {
     title: '',
     description: '',
     duration: 60,
+    totalMarks: 100,
+    passingMarks: 0,
+    instructions: 'Read each question carefully before answering',
     createdBy: ''
   });
 
@@ -99,17 +100,8 @@ const CreateExam = () => {
       console.log("exam response " , response);
 
       console.log('Exam created successfully:', response);
-        
-      // const exams = await apiRequest(EndPOINTS.examFetch, {}, {
-      //   headers: {
-      //     Authorization: sessionId
-      //   }
-      // });
-      //       console.log("Exams list:", exams);
-
-
-      alert('Exam created successfully!');
       
+      alert('Exam created successfully!');
       navigate('/exam-dashboard');
     
     } catch (error) {
@@ -160,9 +152,7 @@ const CreateExam = () => {
               />
             </Grid>
 
-           
-
-            <Grid item xs={12}>
+            <Grid item xs={12} sm={6}>
               <TextField
                 name="duration"
                 label="Duration (minutes)"
@@ -173,6 +163,47 @@ const CreateExam = () => {
                 required
                 variant="outlined"
                 inputProps={{ min: 5 }}
+              />
+            </Grid>
+            
+            <Grid item xs={12} sm={6}>
+              <TextField
+                name="totalMarks"
+                label="Total Marks"
+                type="number"
+                value={examData.totalMarks}
+                onChange={handleChange}
+                fullWidth
+                required
+                variant="outlined"
+                inputProps={{ min: 1 }}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <TextField
+                name="passingMarks"
+                label="Passing Marks"
+                type="number"
+                value={examData.passingMarks}
+                onChange={handleChange}
+                fullWidth
+                required
+                variant="outlined"
+                inputProps={{ min: 0 }}
+              />
+            </Grid>
+
+            <Grid item xs={12}>
+              <TextField
+                name="instructions"
+                label="Instructions"
+                value={examData.instructions}
+                onChange={handleChange}
+                fullWidth
+                multiline
+                rows={3}
+                variant="outlined"
               />
             </Grid>
 

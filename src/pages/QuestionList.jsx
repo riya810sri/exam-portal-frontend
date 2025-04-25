@@ -255,18 +255,58 @@ const QuestionList = () => {
     }
   };
 
-  const handleNext = () => {
-    const currentQuestion = questions[currentIndex];
-    if (!userAnswers[currentQuestion._id]) {
-      return alert("Please select or write an answer");
-    }
-
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex(currentIndex + 1);
-    } else {
-      if (window.confirm("Are you sure you want to submit the exam?")) {
-        handleSubmit();
+  const handleNext = async () => {
+    try {
+      const currentQuestion = questions[currentIndex];
+      if (!userAnswers[currentQuestion._id]) {
+        return alert("Please select an answer before proceeding");
       }
+
+      setLoading(true);
+      const sessionId = localStorage.getItem('sessionId');
+      
+      if (!sessionId) {
+        alert("You must be logged in to submit answers");
+        setLoading(false);
+        return;
+      }
+      
+      // Submit the answer for the current question
+      const answerData = {
+        questionId: currentQuestion._id,
+        selectedAnswer: userAnswers[currentQuestion._id]
+      };
+      
+      console.log("Submitting answer:", answerData);
+      
+      const response = await apiRequest(
+        EndPOINTS.answerSubmit(examId),
+        answerData,
+        {
+          headers: {
+            'Authorization': sessionId,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      console.log("Answer submission response:", response);
+      
+      // If this is not the last question, move to the next question
+      if (currentIndex < questions.length - 1) {
+        setCurrentIndex(currentIndex + 1);
+      } else {
+        // If this is the last question, ask if they want to complete the exam
+        if (window.confirm("Do you want to complete the exam and submit your answers?")) {
+          handleSubmit();
+        }
+      }
+      
+    } catch (error) {
+      console.error("Error submitting answer:", error);
+      alert("Failed to submit answer. Please try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -274,76 +314,92 @@ const QuestionList = () => {
     try {
       setLoading(true);
       const sessionId = localStorage.getItem('sessionId');
+      
       if (!sessionId) {
-        alert("You must be logged in to submit answers");
+        alert("You must be logged in to complete the exam");
         setLoading(false);
         return;
       }
      
-    
-      console.log("Submitting answers:", {
-        examId,
-        userId: user.id,
-        answers: userAnswers
-      });
-      console.log("answersssssssssssss", userAnswers);
-      const formattedAnswers = Object.entries(userAnswers).map(([questionId, answer]) => ({
-        questionId,
-        answer
-      }));
-      console.log("Exam id " , examId);
+      console.log("Completing exam with ID:", examId);
       
+      // For single-question exams, ensure the answer is submitted before completing
+      if (questions.length === 1) {
+        const currentQuestion = questions[0];
+        // If the answer hasn't been submitted yet, submit it
+        if (userAnswers[currentQuestion._id] && !examCompleted) {
+          try {
+            const answerData = {
+              questionId: currentQuestion._id,
+              selectedAnswer: userAnswers[currentQuestion._id]
+            };
+            
+            await apiRequest(
+              EndPOINTS.answerSubmit(examId),
+              answerData,
+              {
+                headers: {
+                  'Authorization': sessionId,
+                  'Content-Type': 'application/json'
+                }
+              }
+            );
+            
+            console.log("Single question answer submitted before completion");
+          } catch (answerError) {
+            console.error("Error submitting answer for single question:", answerError);
+            // Continue with exam completion anyway
+          }
+        }
+      }
+      
+      // Send the completion request with empty body as specified in the API
       const completeResponse = await apiRequest(
-        EndPOINTS.answerSubmit(examId),
-        {
-          answers: formattedAnswers
-        },
+        EndPOINTS.completeExam(examId),
+        {},
         {
           headers: {
-            Authorization: sessionId,
-            "Content-Type": "application/json"
+            'Authorization': sessionId,
+            'Content-Type': 'application/json'
           }
         }
       );
+      
+      console.log("Complete exam response:", completeResponse);
+      
       if (completeResponse) {
-        const completeExamRes = await apiRequest(EndPOINTS.completeExam(examId), {},
-          { headers: { Authorization: sessionId } }
-        )
-        console.log("Exam marked complete:", completeExamRes);
-
+        setExamCompleted(true);
+        alert(completeResponse.message || "Exam completed successfully!");
         
         try {
           const resultResponse = await apiRequest(
             EndPOINTS.examResult(examId),
+            null,
             {
               headers: {
-                Authorization: sessionId,
+                'Authorization': sessionId
               }
             }
           );
 
           console.log("Result:", resultResponse);
           setResults(resultResponse);
+          
+          // Navigate to results page
+          navigate(`/exam-results/${examId}`);
         } catch (resultError) {
           console.error("Error fetching result:", resultError);
+          // Navigate to results page even if there's an error fetching results
+          navigate(`/exam-results/${examId}`);
         }
-
-        setExamCompleted(true);
       }
     } catch (error) {
-      console.error("Error submitting answers:", error);
-      console.log("Error submitting answers: : ",error);
-      
-      if (error.response) {
-        console.error("Error response:", error.response.data);
-        alert(`Failed to submit answers: ${error.response.data.message || 'Please try again.'}`);
-      } else {
-        alert("Failed to submit answers. Please try again.");
-      }
+      console.error("Error completing exam:", error);
+      alert("Failed to complete exam. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [examId, user, userAnswers]);
+  }, [examId, navigate, questions, userAnswers, examCompleted]);
 
   const handleAddQuestion = () => {
     navigate(`/exam/${examId}`);
@@ -814,16 +870,16 @@ const QuestionList = () => {
                       variant="contained"
                       color="primary"
                       onClick={currentIndex === questions.length - 1 ? handleSubmit : handleNext}
-                      disabled={loading}
+                      disabled={!userAnswers[questions[currentIndex]?._id] || loading}
                       endIcon={currentIndex === questions.length - 1 ? <Check /> : <ArrowForward />}
                       size="small"
                     >
                       {loading ? (
                         <>Processing <CircularProgress size={16} sx={{ ml: 1 }} /></>
                       ) : currentIndex === questions.length - 1 ? (
-                        "Submit Exam"
+                        "Complete Exam"
                       ) : (
-                        "Next Question"
+                        "Submit Question"
                       )}
                     </Button>
                   </Box>
