@@ -95,8 +95,15 @@ useEffect(() => {
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/exam-results/:examId" element={<ExamResults />} />
-        <Route path="/exam-history" element={<ExamHistory/>} />
+        
+        {/* Updated ExamHistory route to be protected and use Layout */}
+        <Route path="/exam-history" element={
+          <ProtectedRoute>
+            <Layout>
+              <ExamHistory />
+            </Layout>
+          </ProtectedRoute>
+        } />
         
         {/* Protected user routes with the sidebar layout */}
         <Route path="/dashboard" element={

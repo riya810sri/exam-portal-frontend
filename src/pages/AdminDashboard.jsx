@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
@@ -24,6 +24,17 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Chip,
+  LinearProgress,
+  CircularProgress,
+  IconButton,
+  Tooltip
 } from '@mui/material';
 import {
   Add,
@@ -38,6 +49,9 @@ import {
   HourglassEmpty as PendingIcon,
   CheckCircleOutline as ApprovedIcon,
   ArrowForward,
+  Refresh,
+  Timer,
+  Warning
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
@@ -98,10 +112,98 @@ const AdminDashboard = () => {
     dateOfIssue: '',
     email: ''
   });
-   const { examId } = useParams();
+  const { examId } = useParams();
   const [openDialog, setOpenDialog] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notification, setNotification] = useState({ open: false, message: '', severity: 'success' });
+  const [stats, setStats] = useState({ totalUsers: 0, activeExams: 0, totalCourses: 0 });
+  const [activeExamsData, setActiveExamsData] = useState(null);
+
+  useEffect(() => {
+    // Fetch users count and active exams when component mounts
+    fetchTotalUsers();
+    fetchActiveExams();
+    
+    // Only fetch exam stats if there is an examId
+    if (examId) {
+      fetchExamStats(examId);
+    }
+  }, [examId]);
+
+  const fetchTotalUsers = async () => {
+    try {
+      setLoading(true);
+      const sessionId = localStorage.getItem('sessionId');
+      const response = await apiRequest(
+        EndPOINTS.getAllUsers,
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      if (Array.isArray(response)) {
+        // Update the stats with the total number of users
+        setStats(prevStats => ({
+          ...prevStats,
+          totalUsers: response.length
+        }));
+        console.log(`Total users fetched: ${response.length}`);
+      } else {
+        console.error('Unexpected response format from users API:', response);
+      }
+    } catch (error) {
+      console.error('Error fetching users:', error);
+      setNotification({
+        open: true,
+        message: 'Failed to fetch users count. Please try again.',
+        severity: 'error'
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchActiveExams = async () => {
+    try {
+      setLoading(true);
+      const sessionId = localStorage.getItem('sessionId');
+      const response = await apiRequest(
+        EndPOINTS.getActiveExams,
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      if (response && response.totalActive !== undefined) {
+        // Update the stats with the total number of active exams
+        setStats(prevStats => ({
+          ...prevStats,
+          activeExams: response.totalActive
+        }));
+        
+        // Store active exams data for detailed view
+        setActiveExamsData(response);
+        console.log(`Active exams fetched: ${response.totalActive}`);
+      } else {
+        console.error('Unexpected response format from active exams API:', response);
+      }
+    } catch (error) {
+      console.error('Error fetching active exams:', error);
+      setNotification({
+        open: true,
+        message: 'Failed to fetch active exams. Please try again.',
+        severity: 'error'
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleOpenCertificateDialog = () => {
     setOpenDialog(true);
@@ -110,7 +212,6 @@ const AdminDashboard = () => {
   const handleCloseCertificateDialog = () => {
     setOpenDialog(false);
   };
-
 
   const fetchExamStats = async (examId) => {
     try {
@@ -124,6 +225,7 @@ const AdminDashboard = () => {
       console.error('Error fetching exam stats:', error);
     }
   };
+
   const handleCertificateChange = (e) => {
     const { name, value } = e.target;
     setCertificateData(prev => ({
@@ -282,22 +384,128 @@ const AdminDashboard = () => {
         <Grid item xs={12} sm={6} md={4}>
           <Paper sx={{ p: {xs: 1.5, sm: 2}, textAlign: 'center', borderTop: '4px solid #2196f3' }}>
             <Typography variant="h6" sx={{ fontSize: {xs: '0.9rem', sm: '1.25rem'} }}>Total Users</Typography>
-            <Typography variant="h4" sx={{ fontSize: {xs: '1.5rem', sm: '2.125rem'} }}>0</Typography>
+            <Typography variant="h4" sx={{ fontSize: {xs: '1.5rem', sm: '2.125rem'} }}>{stats.totalUsers}</Typography>
           </Paper>
         </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <Paper sx={{ p: {xs: 1.5, sm: 2}, textAlign: 'center', borderTop: '4px solid #4caf50' }}>
             <Typography variant="h6" sx={{ fontSize: {xs: '0.9rem', sm: '1.25rem'} }}>Active Exams</Typography>
-            <Typography variant="h4" sx={{ fontSize: {xs: '1.5rem', sm: '2.125rem'} }}>0</Typography>
+            <Typography variant="h4" sx={{ fontSize: {xs: '1.5rem', sm: '2.125rem'} }}>{stats.activeExams}</Typography>
           </Paper>
         </Grid>
         <Grid item xs={12} md={4}>
           <Paper sx={{ p: {xs: 1.5, sm: 2}, textAlign: 'center', borderTop: '4px solid #ff9800' }}>
             <Typography variant="h6" sx={{ fontSize: {xs: '0.9rem', sm: '1.25rem'} }}>Total Courses</Typography>
-            <Typography variant="h4" sx={{ fontSize: {xs: '1.5rem', sm: '2.125rem'} }}>0</Typography>
+            <Typography variant="h4" sx={{ fontSize: {xs: '1.5rem', sm: '2.125rem'} }}>{stats.totalCourses}</Typography>
           </Paper>
         </Grid>
       </Grid>
+
+      {/* Active Exams Details Section */}
+      {activeExamsData && (
+        <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Typography variant="h5" sx={{ color: '#0d47a1', fontSize: {xs: '1.2rem', sm: '1.5rem'} }}>
+              Active Exam Sessions
+            </Typography>
+            <Tooltip title="Refresh active exams">
+              <IconButton onClick={fetchActiveExams} size="small" color="primary">
+                <Refresh />
+              </IconButton>
+            </Tooltip>
+          </Box>
+          <Typography variant="body2" sx={{ mb: 3, fontSize: {xs: '0.8rem', sm: '0.875rem'} }}>
+            {activeExamsData.totalActive} active exam sessions across {activeExamsData.examSummary?.length || 0} different exams.
+          </Typography>
+
+          {/* Summary by exam */}
+          <Typography variant="h6" sx={{ mb: 2, fontSize: '1rem', color: '#1976d2' }}>Exams with Active Sessions</Typography>
+          <TableContainer component={Paper} variant="outlined" sx={{ mb: 4 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow sx={{ bgcolor: '#f5f5f5' }}>
+                  <TableCell>Exam Title</TableCell>
+                  <TableCell align="center">Active Sessions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {activeExamsData.examSummary && activeExamsData.examSummary.map((exam) => (
+                  <TableRow key={exam.examId} hover>
+                    <TableCell>{exam.title}</TableCell>
+                    <TableCell align="center">
+                      <Chip 
+                        label={exam.activeSessions} 
+                        size="small"
+                        color="primary"
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          
+          {/* Active Sessions */}
+          <Typography variant="h6" sx={{ mb: 2, fontSize: '1rem', color: '#1976d2' }}>Active Session Details</Typography>
+          <TableContainer component={Paper} variant="outlined">
+            <Table size="small">
+              <TableHead>
+                <TableRow sx={{ bgcolor: '#f5f5f5' }}>
+                  <TableCell>Exam</TableCell>
+                  <TableCell>User</TableCell>
+                  <TableCell>Started</TableCell>
+                  <TableCell align="center">Progress</TableCell>
+                  <TableCell align="center">Time Status</TableCell>
+                  <TableCell>Attempt</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {activeExamsData.activeSessions && activeExamsData.activeSessions.map((session) => (
+                  <TableRow key={session.sessionId} hover>
+                    <TableCell>
+                      <Tooltip title={session.exam.description || 'No description'} arrow>
+                        <span>{session.exam.title}</span>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell>
+                      <Tooltip title={session.user.email} arrow>
+                        <span>{session.user.name}</span>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell>
+                      <Tooltip title={new Date(session.startTime).toLocaleString()} arrow>
+                        <span>{session.elapsedTime} ago</span>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell align="center">
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <LinearProgress 
+                          variant="determinate" 
+                          value={session.progress.percentComplete} 
+                          sx={{ flexGrow: 1, height: 8, borderRadius: 1 }} 
+                        />
+                        <Typography variant="caption">
+                          {session.progress.attemptedQuestions}/{session.progress.totalQuestions}
+                        </Typography>
+                      </Box>
+                    </TableCell>
+                    <TableCell align="center">
+                      <Chip 
+                        label={session.timeStatus}
+                        size="small"
+                        icon={session.timeStatus === 'critical' ? <Warning fontSize="small" /> : <Timer fontSize="small" />}
+                        color={session.timeStatus === 'critical' ? 'error' : 'warning'}
+                        variant={session.timeStatus === 'critical' ? 'filled' : 'outlined'}
+                      />
+                    </TableCell>
+                    <TableCell align="center">{session.attemptNumber}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Paper>
+      )}
 
       {/* Certificate Management Section */}
       {/* <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>

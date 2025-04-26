@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { EndPOINTS } from '../config/endpoints';
+import { apiRequest } from '../config/api';
 
 // Helper function to check for maximum attempts error
 const handleMaxAttemptsError = (error) => {
@@ -79,6 +81,50 @@ const examAttendanceApi = {
     } catch (error) {
       console.error('Error fetching exam results:', error);
       return handleMaxAttemptsError(error);
+    }
+  },
+  
+  // Get user's exam history and summary
+  getMyExams: async () => {
+    try {
+      const sessionId = localStorage.getItem('sessionId');
+      if (!sessionId) {
+        throw new Error('No authentication token found');
+      }
+      
+      console.log('Fetching exam history with proper authentication');
+      // Use the apiRequest function with explicit authorization
+      const data = await apiRequest(
+        EndPOINTS.myExams,
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      console.log('Received exam data:', data);
+      return data;
+    } catch (error) {
+      console.error('Error fetching exam history:', error);
+      throw error;
+    }
+  },
+  
+  // Get detailed exam history with filtering options
+  getMyExamHistory: async (params = {}) => {
+    try {
+      console.log('Fetching detailed exam history');
+      // Use the apiRequest function which automatically handles authentication
+      const data = await apiRequest({
+        ...EndPOINTS.myExamHistory,
+        params
+      });
+      console.log('Received detailed exam history:', data);
+      return data;
+    } catch (error) {
+      console.error('Error fetching detailed exam history:', error);
+      throw error;
     }
   }
 };

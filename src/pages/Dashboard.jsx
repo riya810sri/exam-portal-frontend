@@ -1,28 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Radar } from 'react-chartjs-2';
-import {
-  Chart as ChartJS,
-  RadialLinearScale,
-  PointElement,
-  LineElement,
-  Filler,
-  Tooltip,
-  Legend,
-} from 'chart.js';
 import { Link } from 'react-router-dom';
-
-// Register Chart.js components
-ChartJS.register(
-  RadialLinearScale,
-  PointElement,
-  LineElement,
-  Filler,
-  Tooltip,
-  Legend
-);
+import examAttendanceApi from '../api/examAttendanceApi';
 
 const Dashboard = () => {
   const [username, setUsername] = useState('User');
+  const [examSummary, setExamSummary] = useState({
+    totalExams: 0,
+    totalAttempts: 0,
+    completedAttempts: 0,
+    passedExams: 0
+  });
+  const [exams, setExams] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     // Get the username from localStorage
@@ -31,98 +21,23 @@ const Dashboard = () => {
       const user = JSON.parse(userData);
       setUsername(user.username);
     }
+
+    // Fetch exam data
+    fetchExamData();
   }, []);
 
-  // Radar chart data with empty values
-  const radarData = {
-    labels: ['Cloud Security', 'Purple Team', 'Red Team', 'Blue Team', 'Penetration Testing'],
-    datasets: [
-      {
-        label: 'Current Skills',
-        data: [0, 0, 0, 0, 0], // Empty data
-        backgroundColor: 'rgba(54, 162, 235, 0.3)',
-        borderColor: 'rgb(54, 162, 235)',
-        borderWidth: 2,
-        pointBackgroundColor: 'rgb(54, 162, 235)',
-        pointHoverBackgroundColor: '#fff',
-        pointHoverBorderColor: 'rgb(54, 162, 235)',
-        pointHoverRadius: 7,
-      },
-      {
-        label: 'Skill Target',
-        data: [0, 0, 0, 0, 0], // Empty data
-        backgroundColor: 'rgba(255, 99, 132, 0.2)',
-        borderColor: 'rgb(255, 99, 132)',
-        borderWidth: 2,
-        pointBackgroundColor: 'rgb(255, 99, 132)',
-        pointHoverBackgroundColor: '#fff',
-        pointHoverBorderColor: 'rgb(255, 99, 132)',
-        pointHoverRadius: 7,
-      }
-    ],
-  };
-
-  
-  const radarOptions = {
-    scales: {
-      r: {
-        min: 0,
-        max: 100,
-        angleLines: {
-          color: 'rgba(255, 255, 255, 0.2)',
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.2)',
-        },
-        pointLabels: {
-          color: 'white',
-          font: {
-            size: 12,
-            weight: 'bold'
-          }
-        },
-        ticks: {
-          color: 'white',
-          backdropColor: 'transparent',
-          stepSize: 20,
-          font: {
-            size: 10
-          }
-        },
-      },
-    },
-    plugins: {
-      legend: {
-        position: 'top',
-        labels: {
-          color: 'white',
-          usePointStyle: true,
-          pointStyle: 'circle',
-          padding: 20,
-          font: {
-            size: 12
-          }
-        },
-      },
-      tooltip: {
-        backgroundColor: 'rgba(0, 0, 0, 0.7)',
-        titleFont: {
-          size: 14
-        },
-        bodyFont: {
-          size: 13
-        },
-        padding: 10,
-        cornerRadius: 5,
-        displayColors: true,
-      }
-    },
-    maintainAspectRatio: false,
-    elements: {
-      line: {
-        tension: 0.2, // Makes the lines slightly curved
-      }
-    },
+  const fetchExamData = async () => {
+    try {
+      setLoading(true);
+      const data = await examAttendanceApi.getMyExams();
+      setExamSummary(data.summary);
+      setExams(data.exams);
+      setLoading(false);
+    } catch (err) {
+      console.error("Error fetching exam data:", err);
+      setError("Failed to load exam data. Please try again later.");
+      setLoading(false);
+    }
   };
 
   return (
@@ -143,59 +58,106 @@ const Dashboard = () => {
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
-          <h3 className="text-gray-400 mb-2">Enrolled Courses</h3>
+          <h3 className="text-gray-400 mb-2">Total Exams</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">0</span>
+            <span className="text-3xl">{loading ? "..." : examSummary.totalExams}</span>
             <span className="text-2xl text-gray-600">📚</span>
           </div>
         </div>
         
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
-          <h3 className="text-gray-400 mb-2">Modules Completed</h3>
+          <h3 className="text-gray-400 mb-2">Total Attempts</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">0</span>
+            <span className="text-3xl">{loading ? "..." : examSummary.totalAttempts}</span>
             <span className="text-2xl text-gray-600">📖</span>
           </div>
         </div>
         
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
-          <h3 className="text-gray-400 mb-2">Flags Completed</h3>
+          <h3 className="text-gray-400 mb-2">Completed Attempts</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">0</span>
-            <span className="text-2xl text-gray-600">🚩</span>
+            <span className="text-3xl">{loading ? "..." : examSummary.completedAttempts}</span>
+            <span className="text-2xl text-gray-600">✅</span>
           </div>
         </div>
         
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
-          <h3 className="text-gray-400 mb-2">Badges</h3>
+          <h3 className="text-gray-400 mb-2">Passed Exams</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">0</span>
+            <span className="text-3xl">{loading ? "..." : examSummary.passedExams}</span>
             <span className="text-2xl text-gray-600">🏆</span>
           </div>
         </div>
       </div>
       
-      {/* Badges and Skill Chart */}
-      {/* <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-gray-800 p-4 rounded-lg">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-xl">Badges</h3>
-            <button className="text-blue-400 text-sm">View all</button>
-          </div>
-          <div className="flex items-center justify-center h-48">
-            <p className="text-gray-400">No Badges Found</p>
-          </div>
-        </div> */}
+      {/* Available Exams Section */}
+      <div className="mt-8">
+        <h2 className="text-xl font-bold mb-4">Your Exams</h2>
         
-       {/* <div className="bg-gray-800 p-4 rounded-lg"> 
-          <h3 className="text-xl mb-4">Skill Chart</h3>
-          <div className="h-64"> {/* Increased height for better visualization 
-            <Radar data={radarData} options={radarOptions} />
+        {loading ? (
+          <div className="text-center py-8">Loading exams...</div>
+        ) : error ? (
+          <div className="text-red-500 text-center py-8">{error}</div>
+        ) : exams.length === 0 ? (
+          <div className="text-center py-8 bg-gray-800 rounded-lg">No exams available.</div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {exams.map((exam) => (
+              <div key={exam.examId} className="bg-gray-800 rounded-lg overflow-hidden shadow-lg">
+                <div className="p-5">
+                  <h3 className="text-lg font-bold mb-2">{exam.examTitle}</h3>
+                  <p className="text-gray-400 mb-4">{exam.examDescription || 'No description available'}</p>
+                  
+                  <div className="mb-4">
+                    <span className="text-sm font-medium text-gray-300">Attempts: {exam.attempts.length}</span>
+                  </div>
+                  
+                  {/* Last attempt status */}
+                  {exam.attempts.length > 0 && (
+                    <div className="mb-4">
+                      <h4 className="text-sm font-medium mb-1">Last Attempt:</h4>
+                      <div className="flex items-center">
+                        <div className={`w-3 h-3 rounded-full mr-2 ${
+                          exam.attempts[0].status === 'COMPLETED' 
+                            ? exam.attempts[0].passed ? 'bg-green-500' : 'bg-red-500'
+                            : 'bg-yellow-500'
+                        }`}></div>
+                        <span className="text-sm">
+                          {exam.attempts[0].status === 'COMPLETED' 
+                            ? exam.attempts[0].passed ? 'Passed' : 'Failed' 
+                            : 'In Progress'}
+                        </span>
+                      </div>
+                      {exam.attempts[0].status === 'COMPLETED' && (
+                        <div className="mt-1 text-sm">
+                          Score: {exam.attempts[0].score}/{exam.attempts[0].totalQuestions} ({exam.attempts[0].percentage}%)
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  
+                  <div className="mt-4 flex space-x-2">
+                    <Link
+                      to={`/exam-details/${exam.examId}`}
+                      className="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700 transition"
+                    >
+                      View Details
+                    </Link>
+                    <Link
+                      to={`/attend-exam/${exam.examId}`}
+                      className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700 transition"
+                    >
+                      Take Exam
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>   */}
-      {/* </div> */}
+        )}
+      </div>
     </div>
   );
 };
 
-export default Dashboard; 
+export default Dashboard;

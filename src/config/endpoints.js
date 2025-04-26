@@ -85,6 +85,14 @@ export const EndPOINTS = {
         url:`${API_BASE_URL}/api/admin/${examId}/stats`,
         method:Methods.GET
     }),
+    myExams: {
+        url: `${API_BASE_URL}/api/exam-attendance/my-exams`,
+        method: Methods.GET
+    },
+    myExamHistory: {
+        url: `${API_BASE_URL}/api/exam-attendance/my-exam-history`,
+        method: Methods.GET
+    },
     examApprove: (examId) => ({
         url: `${EndPOINTS.examFetch.url}/${examId}/approve`,
         method: 'PATCH'
@@ -92,5 +100,13 @@ export const EndPOINTS = {
     examPublish: (examId) => ({
         url: `${API_BASE_URL}/api/exams/${examId}/publish`,
         method: Methods.PATCH
-    })
+    }),
+    getAllUsers: {
+        url: `${API_BASE_URL}/api/users`,
+        method: Methods.GET
+    },
+    getActiveExams: {
+        url: `${API_BASE_URL}/api/admin/active-exams`,
+        method: Methods.GET
+    }
 }
