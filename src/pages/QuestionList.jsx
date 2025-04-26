@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import { apiRequest } from '../config/api'
 import { EndPOINTS } from '../config/endpoints'
@@ -13,7 +13,7 @@ import {
 } from '@mui/material';
 import {
   ArrowForward, ArrowBack, Check, Delete, Add, Timer, Help,
-  FirstPage, LastPage
+  FirstPage, LastPage, Refresh
 } from '@mui/icons-material';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
@@ -21,10 +21,16 @@ const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 const QuestionList = () => {
   const { examId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  
+  // Check if this is a new attempt by parsing URL parameters
+  const queryParams = new URLSearchParams(location.search);
+  const isNewAttempt = queryParams.get('newAttempt') === 'true';
 
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [userAnswers, setUserAnswers] = useState({});
+  const [submittedAnswers, setSubmittedAnswers] = useState({}); // Track submitted answers
   const [currentIndex, setCurrentIndex] = useState(0);
   const [examCompleted, setExamCompleted] = useState(false);
   const [results, setResults] = useState(null);
@@ -56,17 +62,25 @@ const QuestionList = () => {
         alert("You must be logged in to start the exam");
         return;
       }
+      
       const page = 1;  // You can change this as per the requirement
       const limit = 1;
-      const response = await apiRequest(EndPOINTS.examAttend(examId, page, limit),
-        {
-          headers: {
-            Authorization: sessionId
+      
+      // Add the newAttempt parameter if this is a second attempt
+      const endpoint = isNewAttempt 
+        ? { 
+            ...EndPOINTS.examAttend(examId, page, limit),
+            url: `${EndPOINTS.examAttend(examId, page, limit).url}&newAttempt=true` 
           }
+        : EndPOINTS.examAttend(examId, page, limit);
+      
+      const response = await apiRequest(endpoint, null, {
+        headers: {
+          Authorization: sessionId
         }
-      );
+      });
 
-      console.log("Exam session started:", response);
+      console.log("Exam session started:", response, isNewAttempt ? "(New Attempt)" : "");
 
       // If the response includes exam duration, set it
       if (response.data && response.data.duration) {
@@ -76,7 +90,7 @@ const QuestionList = () => {
       console.error("Error starting exam session:", error);
       alert("Failed to start exam session. Please try again.");
     }
-  }, [examId]);
+  }, [examId, isNewAttempt]);
 
   const fetchQuestions = useCallback(async () => {
     try {
@@ -181,9 +195,12 @@ const QuestionList = () => {
                 setLoading(true);
                 const sessionId = localStorage.getItem('sessionId');
                 if (sessionId) {
+                  // Submit all answers before completing the exam
+                  await submitAllRemainingAnswers();
+                  
                   await apiRequest(
                     EndPOINTS.completeExam(examId),
-                    { answers: userAnswers },
+                    { isNewAttempt },
                     { headers: { 'Authorization': sessionId } }
                   );
                   setExamCompleted(true);
@@ -202,14 +219,22 @@ const QuestionList = () => {
       }, 1000);
     }
     return () => clearInterval(timer);
-  }, [timeLeft, examCompleted, isAdmin, examId, userAnswers]);
+  }, [timeLeft, examCompleted, isAdmin, examId, userAnswers, isNewAttempt]);
 
   useEffect(() => {
     if (examId && !isAdmin) {
       startExamSession();
     }
     fetchQuestions();
-  }, [examId, isAdmin, fetchQuestions, startExamSession]);
+    
+    // If this is a new attempt, make sure we reset any previous answers
+    if (isNewAttempt) {
+      setUserAnswers({});
+      setSubmittedAnswers({});
+      setExamCompleted(false);
+      setResults(null);
+    }
+  }, [examId, isAdmin, fetchQuestions, startExamSession, isNewAttempt]);
 
   const handleDelete = async (id) => {
     try {
@@ -254,6 +279,79 @@ const QuestionList = () => {
       setCurrentIndex(currentIndex - 1);
     }
   };
+  
+  // Function to submit a single answer
+  const submitAnswer = async (questionId, answer) => {
+    try {
+      const sessionId = localStorage.getItem('sessionId');
+      
+      if (!sessionId) {
+        return false;
+      }
+      
+      const answerData = {
+        questionId,
+        selectedAnswer: answer,
+        isNewAttempt: isNewAttempt
+      };
+      
+      await apiRequest(
+        EndPOINTS.answerSubmit(examId),
+        answerData,
+        {
+          headers: {
+            'Authorization': sessionId,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      // Mark this answer as submitted
+      setSubmittedAnswers(prev => ({
+        ...prev,
+        [questionId]: true
+      }));
+      
+      return true;
+    } catch (error) {
+      console.error("Error submitting answer:", error);
+      return false;
+    }
+  };
+
+  // Submit all answers that haven't been submitted yet
+  const submitAllRemainingAnswers = async () => {
+    try {
+      const unsubmittedAnswers = Object.keys(userAnswers).filter(
+        questionId => !submittedAnswers[questionId]
+      );
+      
+      console.log("Submitting remaining answers:", unsubmittedAnswers.length);
+      
+      if (unsubmittedAnswers.length > 0) {
+        // Show a message that answers are being submitted
+        alert(`Submitting ${unsubmittedAnswers.length} remaining answer(s) before completing the exam...`);
+        
+        // Submit each answer sequentially to ensure they're all processed in order
+        for (const questionId of unsubmittedAnswers) {
+          const success = await submitAnswer(questionId, userAnswers[questionId]);
+          console.log(`Answer for question ${questionId} submitted: ${success ? "success" : "failed"}`);
+          
+          if (!success) {
+            console.error(`Failed to submit answer for question ${questionId}`);
+            // If any submission fails, try once more
+            await submitAnswer(questionId, userAnswers[questionId]);
+          }
+        }
+      }
+      
+      console.log("All remaining answers submitted successfully");
+      return true;
+    } catch (error) {
+      console.error("Error submitting all remaining answers:", error);
+      return false;
+    }
+  };
 
   const handleNext = async () => {
     try {
@@ -274,7 +372,8 @@ const QuestionList = () => {
       // Submit the answer for the current question
       const answerData = {
         questionId: currentQuestion._id,
-        selectedAnswer: userAnswers[currentQuestion._id]
+        selectedAnswer: userAnswers[currentQuestion._id],
+        isNewAttempt: isNewAttempt // Add flag for new attempt
       };
       
       console.log("Submitting answer:", answerData);
@@ -289,6 +388,12 @@ const QuestionList = () => {
           }
         }
       );
+      
+      // Mark this answer as submitted
+      setSubmittedAnswers(prev => ({
+        ...prev,
+        [currentQuestion._id]: true
+      }));
       
       console.log("Answer submission response:", response);
       
@@ -321,42 +426,15 @@ const QuestionList = () => {
         return;
       }
      
-      console.log("Completing exam with ID:", examId);
+      console.log("Completing exam with ID:", examId, isNewAttempt ? "(New Attempt)" : "");
       
-      // For single-question exams, ensure the answer is submitted before completing
-      if (questions.length === 1) {
-        const currentQuestion = questions[0];
-        // If the answer hasn't been submitted yet, submit it
-        if (userAnswers[currentQuestion._id] && !examCompleted) {
-          try {
-            const answerData = {
-              questionId: currentQuestion._id,
-              selectedAnswer: userAnswers[currentQuestion._id]
-            };
-            
-            await apiRequest(
-              EndPOINTS.answerSubmit(examId),
-              answerData,
-              {
-                headers: {
-                  'Authorization': sessionId,
-                  'Content-Type': 'application/json'
-                }
-              }
-            );
-            
-            console.log("Single question answer submitted before completion");
-          } catch (answerError) {
-            console.error("Error submitting answer for single question:", answerError);
-            // Continue with exam completion anyway
-          }
-        }
-      }
+      // Make sure all answers are submitted before completing the exam
+      await submitAllRemainingAnswers();
       
-      // Send the completion request with empty body as specified in the API
+      // Send the completion request with isNewAttempt flag for second attempts
       const completeResponse = await apiRequest(
         EndPOINTS.completeExam(examId),
-        {},
+        { isNewAttempt: isNewAttempt },
         {
           headers: {
             'Authorization': sessionId,
@@ -369,29 +447,23 @@ const QuestionList = () => {
       
       if (completeResponse) {
         setExamCompleted(true);
-        alert(completeResponse.message || "Exam completed successfully!");
         
-        try {
-          const resultResponse = await apiRequest(
-            EndPOINTS.examResult(examId),
-            null,
-            {
-              headers: {
-                'Authorization': sessionId
-              }
-            }
-          );
-
-          console.log("Result:", resultResponse);
-          setResults(resultResponse);
-          
-          // Navigate to results page
-          navigate(`/exam-results/${examId}`);
-        } catch (resultError) {
-          console.error("Error fetching result:", resultError);
-          // Navigate to results page even if there's an error fetching results
-          navigate(`/exam-results/${examId}`);
-        }
+        // Log the actual response values to help debug
+        console.log("Result details:", { 
+          score: completeResponse.score,
+          total: completeResponse.totalQuestions,
+          result: completeResponse.result,
+          percentage: completeResponse.percentage
+        });
+        
+        // Set the results directly from the API response
+        setResults({
+          ...completeResponse,
+          // Force passed to true if result is "pass" (this is the key fix)
+          passed: completeResponse.result === "pass" ? true : completeResponse.passed
+        });
+        
+        alert(completeResponse.message || "Exam completed successfully!");
       }
     } catch (error) {
       console.error("Error completing exam:", error);
@@ -399,7 +471,7 @@ const QuestionList = () => {
     } finally {
       setLoading(false);
     }
-  }, [examId, navigate, questions, userAnswers, examCompleted]);
+  }, [examId, isNewAttempt]);
 
   const handleAddQuestion = () => {
     navigate(`/exam/${examId}`);
@@ -416,6 +488,21 @@ const QuestionList = () => {
     const score = results?.score || 0;
     const totalQuestions = results?.totalQuestions || questions.length;
     const percentage = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 0;
+    
+    // Fix to properly check for pass status from API response
+    const isPassed = 
+      results?.passed === true || 
+      results?.result === 'pass' || 
+      results?.result === 'passed' ||
+      (typeof results?.percentage === 'string' && parseFloat(results.percentage) >= 60) ||
+      (typeof results?.percentage === 'number' && results.percentage >= 60);
+    
+    console.log("Result pass status:", { 
+      result: results?.result, 
+      passed: results?.passed, 
+      percentage: results?.percentage, 
+      isPassed 
+    });
 
     return (
       <Card elevation={3} sx={{ textAlign: 'center', p: 2, backgroundColor: '#f8f9fa' }}>
@@ -433,7 +520,7 @@ const QuestionList = () => {
                     value={percentage}
                     size={120}
                     thickness={5}
-                    sx={{ color: percentage >= 60 ? 'success.main' : 'error.main' }}
+                    sx={{ color: isPassed ? 'success.main' : 'error.main' }}
                   />
                   <Box
                     sx={{
@@ -459,10 +546,20 @@ const QuestionList = () => {
               </Typography>
 
               <Chip
-                label={results.passed ? "PASSED" : "FAILED"}
-                color={results.passed ? "success" : "error"}
+                label={isPassed ? "PASSED" : "FAILED"}
+                color={isPassed ? "success" : "error"}
                 sx={{ fontWeight: 'bold', fontSize: '1rem', py: 2, px: 3, mt: 2, mb: 3 }}
               />
+              
+              {isNewAttempt && (
+                <Chip 
+                  icon={<Refresh />}
+                  label="Second Attempt"
+                  color="primary"
+                  variant="outlined"
+                  sx={{ ml: 1, fontWeight: 'bold', fontSize: '0.9rem', py: 1.5, px: 2, mt: 2, mb: 3 }}
+                />
+              )}
 
               <Box mt={4}>
                 <Button
@@ -528,9 +625,19 @@ const QuestionList = () => {
           justifyContent: 'space-between',
           alignItems: 'center'
         }}>
-          <Typography variant="h5" fontWeight="medium">
-            {examTitle || "Exam Questions"}
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            <Typography variant="h5" fontWeight="medium">
+              {examTitle || "Exam Questions"}
+            </Typography>
+            {isNewAttempt && (
+              <Chip 
+                label="Second Attempt" 
+                size="small" 
+                color="secondary"
+                sx={{ ml: 1, fontWeight: 'bold' }}
+              />
+            )}
+          </Box>
 
           {!isAdmin && !examCompleted && timeLeft !== null && (
             <Box sx={{ display: 'flex', alignItems: 'center' }}>

@@ -32,6 +32,8 @@ import AllExam from './pages/AllExam.jsx'
 import ExamHistory from './pages/ExamHistory.jsx'
 import PendingExams from './pages/PendingExams.jsx'
 import ApprovedExams from './pages/ApprovedExams.jsx'
+import ExamStartPage from './pages/ExamStartPage.jsx'
+import ExamsList from './pages/ExamsList.jsx'
 
 // Routes that should not display header and footer
 const noHeaderFooterRoutes = ['/attend-exam'];
@@ -148,6 +150,24 @@ useEffect(() => {
           <ProtectedRoute>
             <Layout>
               <AvailableExams />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        {/* New route for exams list with pass status */}
+        <Route path="/exams" element={
+          <ProtectedRoute>
+            <Layout>
+              <ExamsList />
+            </Layout>
+          </ProtectedRoute>
+        } />
+        
+        {/* New exam start page with pass status restriction */}
+        <Route path="/exam/:examId/start" element={
+          <ProtectedRoute>
+            <Layout>
+              <ExamStartPage />
             </Layout>
           </ProtectedRoute>
         } />

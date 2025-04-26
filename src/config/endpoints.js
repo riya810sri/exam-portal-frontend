@@ -41,7 +41,7 @@ export const EndPOINTS = {
         method:Methods.GET
     }),
     examAttempts: (examId) => ({
-        url: `${API_BASE_URL}/api/exam-attendance/${examId}/attempts`,
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/complete`,
         method: Methods.GET
     }),
     questionFetch: (examId) => ({
@@ -108,5 +108,9 @@ export const EndPOINTS = {
     getActiveExams: {
         url: `${API_BASE_URL}/api/admin/active-exams`,
         method: Methods.GET
-    }
+    },
+    checkExamEligibility: (examId) => ({
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/eligibility`,
+        method: Methods.GET
+    })
 }
