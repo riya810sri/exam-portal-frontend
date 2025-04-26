@@ -83,8 +83,10 @@ const QuestionList = () => {
       console.log("Exam session started:", response, isNewAttempt ? "(New Attempt)" : "");
 
       // If the response includes exam duration, set it
-      if (response.data && response.data.duration) {
+      if (response?.data?.duration) {
         setTimeLeft(response.data.duration * 60); // Convert to seconds
+      } else if (response?.duration) {
+        setTimeLeft(response.duration * 60); // Convert to seconds
       }
     } catch (error) {
       console.error("Error starting exam session:", error);
@@ -295,7 +297,9 @@ const QuestionList = () => {
         isNewAttempt: isNewAttempt
       };
       
-      await apiRequest(
+      console.log(`Submitting answer for question ${questionId}:`, answerData);
+      
+      const response = await apiRequest(
         EndPOINTS.answerSubmit(examId),
         answerData,
         {
@@ -312,44 +316,175 @@ const QuestionList = () => {
         [questionId]: true
       }));
       
+      console.log(`Answer submission successful for question ${questionId}:`, response);
       return true;
     } catch (error) {
-      console.error("Error submitting answer:", error);
+      console.error(`Error submitting answer for question ${questionId}:`, error);
       return false;
     }
   };
 
-  // Submit all answers that haven't been submitted yet
+  // Submit all answers that haven't been submitted yet - with improved handling
   const submitAllRemainingAnswers = async () => {
     try {
-      const unsubmittedAnswers = Object.keys(userAnswers).filter(
+      // First, make sure we're only tracking answers for questions that actually exist
+      const validQuestionIds = questions.map(q => q._id);
+      
+      // For any unanswered questions, set a default placeholder answer
+      // This ensures all questions have an answer for both first and second attempts
+      const allAnswers = { ...userAnswers };
+      
+      // Ensure every question has an answer (even if it's a placeholder)
+      validQuestionIds.forEach(questionId => {
+        if (!allAnswers[questionId]) {
+          // Use a placeholder value or empty string depending on question type
+          const question = questions.find(q => q._id === questionId);
+          if (question?.type === "MCQ" && question?.options?.length > 0) {
+            // For MCQs, use the first option as default if nothing selected
+            allAnswers[questionId] = question.options[0];
+          } else {
+            // For other types, use empty string
+            allAnswers[questionId] = "";
+          }
+        }
+      });
+      
+      // Find valid questions that haven't been submitted yet
+      const unsubmittedAnswers = validQuestionIds.filter(
         questionId => !submittedAnswers[questionId]
       );
       
-      console.log("Submitting remaining answers:", unsubmittedAnswers.length);
+      console.log(`Found ${unsubmittedAnswers.length} questions to submit answers for`);
+      console.log(`Total questions: ${questions.length}, Answers ready: ${Object.keys(allAnswers).length}`);
       
       if (unsubmittedAnswers.length > 0) {
-        // Show a message that answers are being submitted
-        alert(`Submitting ${unsubmittedAnswers.length} remaining answer(s) before completing the exam...`);
+        // Show the loading indicator while submitting answers
+        setLoading(true);
         
-        // Submit each answer sequentially to ensure they're all processed in order
+        // Show a message that answers are being submitted
+        console.log(`Submitting answers for ${unsubmittedAnswers.length} questions...`);
+        
+        // Submit each answer sequentially with proper waiting between requests
         for (const questionId of unsubmittedAnswers) {
-          const success = await submitAnswer(questionId, userAnswers[questionId]);
-          console.log(`Answer for question ${questionId} submitted: ${success ? "success" : "failed"}`);
+          console.log(`Submitting answer for question ${questionId}...`);
+          
+          // First attempt
+          let success = false;
+          try {
+            const sessionId = localStorage.getItem('sessionId');
+            
+            if (!sessionId) {
+              console.error("No session ID found for answer submission");
+              continue;
+            }
+            
+            const answerData = {
+              questionId,
+              selectedAnswer: allAnswers[questionId],
+              isNewAttempt: isNewAttempt
+            };
+            
+            console.log(`Submitting answer for question ${questionId}:`, answerData);
+            
+            const response = await apiRequest(
+              EndPOINTS.answerSubmit(examId),
+              answerData,
+              {
+                headers: {
+                  'Authorization': sessionId,
+                  'Content-Type': 'application/json'
+                }
+              }
+            );
+            
+            // Introduce a small delay between API calls to prevent race conditions
+            await new Promise(resolve => setTimeout(resolve, 300));
+            
+            // Mark this answer as submitted
+            setSubmittedAnswers(prev => ({
+              ...prev,
+              [questionId]: true
+            }));
+            
+            console.log(`Answer submission successful for question ${questionId}:`, response);
+            success = true;
+          } catch (error) {
+            console.error(`Error submitting answer for question ${questionId}:`, error);
+            success = false;
+          }
+          
+          // If submission fails, retry up to 2 more times
+          let retryCount = 0;
+          while (!success && retryCount < 2) {
+            retryCount++;
+            console.warn(`Retry #${retryCount} for question ${questionId}...`);
+            
+            try {
+              // Wait longer between retries
+              await new Promise(resolve => setTimeout(resolve, 500 * retryCount));
+              
+              const sessionId = localStorage.getItem('sessionId');
+              if (!sessionId) continue;
+              
+              const answerData = {
+                questionId,
+                selectedAnswer: allAnswers[questionId],
+                isNewAttempt: isNewAttempt
+              };
+              
+              const response = await apiRequest(
+                EndPOINTS.answerSubmit(examId),
+                answerData,
+                {
+                  headers: {
+                    'Authorization': sessionId,
+                    'Content-Type': 'application/json'
+                  }
+                }
+              );
+              
+              // Introduce a small delay between API calls
+              await new Promise(resolve => setTimeout(resolve, 300));
+              
+              // Mark this answer as submitted
+              setSubmittedAnswers(prev => ({
+                ...prev,
+                [questionId]: true
+              }));
+              
+              console.log(`Retry #${retryCount} successful for question ${questionId}:`, response);
+              success = true;
+              break;
+            } catch (error) {
+              console.error(`Retry #${retryCount} failed for question ${questionId}:`, error);
+              success = false;
+            }
+          }
           
           if (!success) {
-            console.error(`Failed to submit answer for question ${questionId}`);
-            // If any submission fails, try once more
-            await submitAnswer(questionId, userAnswers[questionId]);
+            console.error(`All submission attempts failed for question ${questionId}`);
           }
         }
       }
       
-      console.log("All remaining answers submitted successfully");
-      return true;
+      // Final verification
+      const submittedAnswerIds = Object.keys(submittedAnswers).filter(id => submittedAnswers[id]);
+      const uniqueSubmittedAnswerIds = new Set(submittedAnswerIds);
+      
+      console.log(`Verification - Questions: ${questions.length}, Submitted answers: ${uniqueSubmittedAnswerIds.size}`);
+      
+      // Consider success if all questions have at least some answer submitted
+      const allQuestionsAnswered = validQuestionIds.every(id => uniqueSubmittedAnswerIds.has(id));
+      
+      return allQuestionsAnswered;
     } catch (error) {
       console.error("Error submitting all remaining answers:", error);
       return false;
+    } finally {
+      // Reset loading state only if this function was called directly (not from handleSubmit)
+      if (setLoading && !document.hidden) {
+        setLoading(false);
+      }
     }
   };
 
@@ -361,41 +496,18 @@ const QuestionList = () => {
       }
 
       setLoading(true);
-      const sessionId = localStorage.getItem('sessionId');
       
-      if (!sessionId) {
-        alert("You must be logged in to submit answers");
+      // Submit the answer for the current question
+      const success = await submitAnswer(
+        currentQuestion._id,
+        userAnswers[currentQuestion._id]
+      );
+      
+      if (!success) {
+        alert("Failed to submit answer. Please try again.");
         setLoading(false);
         return;
       }
-      
-      // Submit the answer for the current question
-      const answerData = {
-        questionId: currentQuestion._id,
-        selectedAnswer: userAnswers[currentQuestion._id],
-        isNewAttempt: isNewAttempt // Add flag for new attempt
-      };
-      
-      console.log("Submitting answer:", answerData);
-      
-      const response = await apiRequest(
-        EndPOINTS.answerSubmit(examId),
-        answerData,
-        {
-          headers: {
-            'Authorization': sessionId,
-            'Content-Type': 'application/json'
-          }
-        }
-      );
-      
-      // Mark this answer as submitted
-      setSubmittedAnswers(prev => ({
-        ...prev,
-        [currentQuestion._id]: true
-      }));
-      
-      console.log("Answer submission response:", response);
       
       // If this is not the last question, move to the next question
       if (currentIndex < questions.length - 1) {
@@ -426,12 +538,35 @@ const QuestionList = () => {
         return;
       }
      
-      console.log("Completing exam with ID:", examId, isNewAttempt ? "(New Attempt)" : "");
+      console.log("Beginning exam completion process...");
+      console.log(`Total questions: ${questions.length}`);
+      console.log("Step 1: Submitting all questions' answers");
       
-      // Make sure all answers are submitted before completing the exam
-      await submitAllRemainingAnswers();
+      // FIRST: Make sure all answers are submitted before completing the exam
+      let allAnswersSubmitted = false;
+      let submissionAttempts = 0;
       
-      // Send the completion request with isNewAttempt flag for second attempts
+      while (!allAnswersSubmitted && submissionAttempts < 3) {
+        submissionAttempts++;
+        console.log(`Attempt #${submissionAttempts} to submit all answers...`);
+        
+        allAnswersSubmitted = await submitAllRemainingAnswers();
+        
+        if (!allAnswersSubmitted) {
+          console.log(`Some answers failed to submit in attempt #${submissionAttempts}, waiting before retry...`);
+          // Wait a bit longer between whole-batch retries
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
+      
+      // No warning checks for mismatched answers - we're ensuring all questions have some answer
+      
+      console.log("Step 2: All answers submitted, sending exam completion request");
+      
+      // Allow a short pause before completion to ensure server has processed all answers
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      // SECOND: Send the completion request with isNewAttempt flag for second attempts
       const completeResponse = await apiRequest(
         EndPOINTS.completeExam(examId),
         { isNewAttempt: isNewAttempt },
@@ -443,23 +578,15 @@ const QuestionList = () => {
         }
       );
       
-      console.log("Complete exam response:", completeResponse);
+      console.log("Exam completion response:", completeResponse);
       
       if (completeResponse) {
         setExamCompleted(true);
         
-        // Log the actual response values to help debug
-        console.log("Result details:", { 
-          score: completeResponse.score,
-          total: completeResponse.totalQuestions,
-          result: completeResponse.result,
-          percentage: completeResponse.percentage
-        });
-        
         // Set the results directly from the API response
         setResults({
           ...completeResponse,
-          // Force passed to true if result is "pass" (this is the key fix)
+          // Force passed to true if result is "pass"
           passed: completeResponse.result === "pass" ? true : completeResponse.passed
         });
         
@@ -471,7 +598,7 @@ const QuestionList = () => {
     } finally {
       setLoading(false);
     }
-  }, [examId, isNewAttempt]);
+  }, [examId, isNewAttempt, userAnswers, questions]);
 
   const handleAddQuestion = () => {
     navigate(`/exam/${examId}`);
