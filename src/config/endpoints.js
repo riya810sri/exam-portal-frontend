@@ -40,6 +40,10 @@ export const EndPOINTS = {
         url : `${API_BASE_URL}/api/exam-attendance/${examId}/status`,
         method:Methods.GET
     }),
+    examAttempts: (examId) => ({
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/attempts`,
+        method: Methods.GET
+    }),
     questionFetch: (examId) => ({
         url:`${API_BASE_URL}/api/exam-attendance/${examId}/attend`,
         method:Methods.GET

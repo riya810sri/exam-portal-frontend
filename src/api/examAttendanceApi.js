@@ -1,17 +1,37 @@
 import axios from 'axios';
 
+// Helper function to check for maximum attempts error
+const handleMaxAttemptsError = (error) => {
+  if (error.response && error.response.data) {
+    // Check specifically for maximum attempts message
+    if (error.response.data.message && error.response.data.message.includes("Maximum attempts reached")) {
+      return {
+        error: true,
+        maxAttemptsReached: true,
+        ...error.response.data
+      };
+    }
+    // Return the error data instead of throwing it so the component can handle it
+    return {
+      error: true,
+      ...error.response.data
+    };
+  }
+  throw error;
+};
+
 // API service for exam attendance
 const examAttendanceApi = {
   // Fetch questions for exam attendance with pagination
-  fetchExamQuestions: async (examId, page = 1, limit = 1) => {
+  fetchExamQuestions: async (examId, page = 1, limit = 1, newAttempt = false) => {
     try {
       const response = await axios.get(`/api/exam-attendance/${examId}/attend`, {
-        params: { page, limit }
+        params: { page, limit, newAttempt }
       });
       return response.data;
     } catch (error) {
-      console.error('Error fetching exam questions:', error);
-      throw error;
+      // Use the helper function to handle max attempts errors consistently
+      return handleMaxAttemptsError(error);
     }
   },
 
@@ -25,7 +45,7 @@ const examAttendanceApi = {
       return response.data;
     } catch (error) {
       console.error('Error submitting answer:', error);
-      throw error;
+      return handleMaxAttemptsError(error);
     }
   },
 
@@ -36,7 +56,7 @@ const examAttendanceApi = {
       return response.data;
     } catch (error) {
       console.error('Error checking exam status:', error);
-      throw error;
+      return handleMaxAttemptsError(error);
     }
   },
 
@@ -47,7 +67,7 @@ const examAttendanceApi = {
       return response.data;
     } catch (error) {
       console.error('Error completing exam:', error);
-      throw error;
+      return handleMaxAttemptsError(error);
     }
   },
 
@@ -58,9 +78,9 @@ const examAttendanceApi = {
       return response.data;
     } catch (error) {
       console.error('Error fetching exam results:', error);
-      throw error;
+      return handleMaxAttemptsError(error);
     }
   }
 };
 
-export default examAttendanceApi; 
+export default examAttendanceApi;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Card,
@@ -12,36 +12,123 @@ import {
   DialogTitle,
   DialogContent,
   DialogContentText,
-  DialogActions
+  DialogActions,
+  CircularProgress,
+  Badge,
+  List,
+  ListItem,
+  ListItemText,
+  Divider
 } from '@mui/material';
 import {
   AccessTime,
   Help,
-  CheckCircle
+  CheckCircle,
+  Refresh,
+  History
 } from '@mui/icons-material';
+import { apiRequest } from '../config/api';
+import { EndPOINTS } from '../config/endpoints';
 
 const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const navigate = useNavigate();
   const [openDialog, setOpenDialog] = useState(false);
+  const [attemptCount, setAttemptCount] = useState(0);
+  const [attemptHistory, setAttemptHistory] = useState([]);
+  const [loadingAttempts, setLoadingAttempts] = useState(false);
+  const [isSecondAttempt, setIsSecondAttempt] = useState(false);
+  const [maxAttemptsReached, setMaxAttemptsReached] = useState(false);
+  const [openAttemptsDialog, setOpenAttemptsDialog] = useState(false);
 
   const user = JSON.parse(localStorage.getItem("user"));
-const isAdmin = user?.isAdmin;
+  const isAdmin = user?.isAdmin;
+  const sessionId = localStorage.getItem("sessionId");
 
   const totalQuestions =
     (exam.sections?.mcqs?.length || 0) +
     (exam.sections?.shortAnswers?.length || 0);
 
+  // Fetch the number of attempts for this exam
+  useEffect(() => {
+    const fetchAttemptCount = async () => {
+      if (!exam._id) return;
+      
+      setLoadingAttempts(true);
+      try {
+        const response = await apiRequest(EndPOINTS.examAttempts(exam._id), null, {
+          headers: {
+            Authorization: sessionId
+          }
+        });
+        
+        if (response) {
+          if (response.message && response.message.includes("Maximum attempts reached")) {
+            setMaxAttemptsReached(true);
+            setAttemptCount(response.currentAttempts || 2);
+            setAttemptHistory(response.attempts || []);
+          } else if (response.attempts) {
+            setAttemptCount(response.attempts);
+          } else {
+            setAttemptCount(0);
+          }
+        } else {
+          setAttemptCount(0);
+        }
+      } catch (error) {
+        console.error('Error fetching attempt count:', error);
+        setAttemptCount(0);
+      } finally {
+        setLoadingAttempts(false);
+      }
+    };
+
+    fetchAttemptCount();
+  }, [exam._id, sessionId]);
+
   const handleStartExam = () => {
     setOpenDialog(true);
+    setIsSecondAttempt(attemptCount === 1);
   };
 
   const handleConfirm = () => {
     setOpenDialog(false);
-    navigate(`/attend-exam/${exam._id}`);
+    
+    // For second attempt, use the newAttempt=true parameter in the URL
+    if (isSecondAttempt) {
+      navigate(`/attend-exam/${exam._id}?newAttempt=true`);
+    } else {
+      navigate(`/attend-exam/${exam._id}`);
+    }
   };
 
   const handleClose = () => {
     setOpenDialog(false);
+  };
+
+  const handleViewAttemptHistory = () => {
+    setOpenAttemptsDialog(true);
+  };
+
+  const handleAttemptsDialogClose = () => {
+    setOpenAttemptsDialog(false);
+  };
+
+  // Determine if the user can take the exam
+  const canTakeExam = attemptCount < 2 && !exam.completed;
+  const isAttemptLimitReached = maxAttemptsReached || attemptCount >= 2;
+
+  // Determine button text based on attempt count
+  const getButtonText = () => {
+    if (loadingAttempts) return "Loading...";
+    if (isAttemptLimitReached) return "Attempt Limit Reached";
+    if (attemptCount === 1) return "Start Second Attempt";
+    return "Start Exam";
+  };
+
+  // Format score as percentage
+  const formatScore = (score, total) => {
+    if (!total) return "0%";
+    return `${Math.round((score / total) * 100)}%`;
   };
 
   return (
@@ -53,6 +140,16 @@ const isAdmin = user?.isAdmin;
           size="small"
           icon={<CheckCircle />}
           sx={{ position: 'absolute', top: 10, right: 10 }}
+        />
+      )}
+      
+      {attemptCount > 0 && (
+        <Chip
+          label={`Attempts: ${attemptCount}/2`}
+          color={attemptCount >= 2 ? "error" : "warning"}
+          size="small"
+          icon={<History />}
+          sx={{ position: 'absolute', top: 10, right: exam.completed ? 110 : 10 }}
         />
       )}
 
@@ -94,18 +191,55 @@ const isAdmin = user?.isAdmin;
           >
             View Results
           </Button>
+        ) : loadingAttempts ? (
+          <Button
+            variant="contained"
+            color="primary"
+            disabled
+            startIcon={<CircularProgress size={20} color="inherit" />}
+          >
+            Loading...
+          </Button>
+        ) : isAttemptLimitReached ? (
+          <>
+            <Button
+              variant="outlined"
+              color="error"
+              disabled
+              startIcon={<History />}
+            >
+              Attempt Limit Reached
+            </Button>
+            <Button
+              variant="outlined"
+              onClick={handleViewAttemptHistory}
+            >
+              View Attempts
+            </Button>
+          </>
         ) : (
           <Button
             variant="contained"
             color="primary"
             onClick={handleStartExam}
+            startIcon={attemptCount === 1 ? <Refresh /> : null}
           >
-            Start Exam
+            {getButtonText()}
           </Button>
         )}
 
-         {/* Add Question Button for Admin */}
-         {isAdmin && (
+        {/* Show View Results button if there are previous attempts */}
+        {attemptCount > 0 && !exam.completed && !isAttemptLimitReached && (
+          <Button
+            variant="outlined"
+            onClick={() => navigate(`/exam-results/${exam._id}`)}
+          >
+            View Previous Results
+          </Button>
+        )}
+
+        {/* Add Question Button for Admin */}
+        {isAdmin && (
           <Button variant="outlined" onClick={() => navigate(`/exam/${exam._id}/add-question`)}>
             Add Question
           </Button>
@@ -122,19 +256,83 @@ const isAdmin = user?.isAdmin;
         )}
       </CardActions>
 
+      {/* Confirmation Dialog for Starting Exam */}
       <Dialog open={openDialog} onClose={handleClose}>
-        <DialogTitle>Start Exam Confirmation</DialogTitle>
+        <DialogTitle>
+          {isSecondAttempt ? "Start Second Attempt" : "Start Exam Confirmation"}
+        </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            You are about to start the "{exam.title}" exam. This exam has {totalQuestions} questions and
-            must be completed within {exam.duration} minutes. Once started, the timer cannot be paused.
-            Are you ready to begin?
+            {isSecondAttempt ? (
+              <>
+                This will be your <strong>second and final attempt</strong> for "{exam.title}". 
+                The exam has {totalQuestions} questions and must be completed within {exam.duration} minutes.
+                Once started, the timer cannot be paused. Are you ready to begin your final attempt?
+              </>
+            ) : (
+              <>
+                You are about to start the "{exam.title}" exam. This exam has {totalQuestions} questions and
+                must be completed within {exam.duration} minutes. Once started, the timer cannot be paused.
+                You will have a maximum of 2 attempts for this exam. Are you ready to begin?
+              </>
+            )}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={handleClose} color="primary">Cancel</Button>
           <Button onClick={handleConfirm} color="primary" variant="contained">
-            Start Exam
+            {isSecondAttempt ? "Start Final Attempt" : "Start Exam"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog for showing attempt history */}
+      <Dialog open={openAttemptsDialog} onClose={handleAttemptsDialogClose}>
+        <DialogTitle>Exam Attempt History</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            You have reached the maximum limit of 2 attempts for this exam.
+          </DialogContentText>
+          
+          {attemptHistory.length > 0 ? (
+            <List>
+              {attemptHistory.map((attempt, index) => (
+                <React.Fragment key={attempt._id}>
+                  <ListItem>
+                    <ListItemText
+                      primary={`Attempt ${attempt.attemptNumber}`}
+                      secondary={
+                        <>
+                          <Typography variant="body2" component="span">
+                            Score: {formatScore(attempt.score, attempt.totalQuestions)}
+                          </Typography>
+                          <br />
+                          <Typography variant="body2" component="span">
+                            Status: {attempt.status}
+                          </Typography>
+                        </>
+                      }
+                    />
+                  </ListItem>
+                  {index < attemptHistory.length - 1 && <Divider />}
+                </React.Fragment>
+              ))}
+            </List>
+          ) : (
+            <Typography>No attempt history available.</Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleAttemptsDialogClose} color="primary">Close</Button>
+          <Button 
+            onClick={() => {
+              handleAttemptsDialogClose();
+              navigate(`/exam-results/${exam._id}`);
+            }} 
+            color="primary" 
+            variant="contained"
+          >
+            View Detailed Results
           </Button>
         </DialogActions>
       </Dialog>

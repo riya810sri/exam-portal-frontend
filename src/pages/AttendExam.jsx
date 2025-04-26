@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
+import examAttendanceApi from '../api/examAttendanceApi';
 
 import {
   Container,
@@ -18,13 +19,19 @@ import {
   CircularProgress,
   Card,
   CardContent,
-  Chip
+  Chip,
+  List,
+  ListItem,
+  ListItemText,
+  Divider
 } from '@mui/material';
 import { 
   AccessTime, 
   ArrowBack, 
   ArrowForward,
-  Done
+  Done,
+  Error,
+  History
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
@@ -32,6 +39,11 @@ import { EndPOINTS } from '../config/endpoints';
 const AttendExam = () => {
   const { examId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  
+  // Check if this is a new attempt by reading the URL query parameter
+  const queryParams = new URLSearchParams(location.search);
+  const isNewAttempt = queryParams.get('newAttempt') === 'true';
   
   // State variables
   const [examStatus, setExamStatus] = useState(null);
@@ -43,10 +55,53 @@ const AttendExam = () => {
   const [error, setError] = useState('');
   const [timeRemaining, setTimeRemaining] = useState(0);
   const [examResult, setExamResult] = useState(null);
+  const [maxAttemptsReached, setMaxAttemptsReached] = useState(false);
+  const [attemptHistory, setAttemptHistory] = useState([]);
   
-  // Fetch exam status on component mount
+  // Fetch exam data
+  const fetchExamData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const examId = params.examId;
+      
+      // Use examAttendanceApi for consistent error handling
+      const response = await examAttendanceApi.getExamDetails(examId);
+      
+      if (response.data) {
+        setExam(response.data);
+        await fetchQuestion(response.data);
+      }
+      setLoading(false);
+    } catch (error) {
+      setLoading(false);
+      
+      // Enhanced error handling for maximum attempts
+      if (error.response?.data?.maxAttemptsReached || 
+          (error.response?.data?.message && error.response.data.message.toLowerCase().includes('maximum attempts')) ||
+          (error.message && error.message.toLowerCase().includes('maximum attempts'))) {
+        console.log('Maximum attempts reached');
+        setMaxAttemptsReached(true);
+        
+        // Try to fetch attempt history when max attempts reached
+        try {
+          const historyResponse = await examAttendanceApi.getAttemptHistory(params.examId);
+          if (historyResponse.data) {
+            setAttemptHistory(historyResponse.data);
+          }
+        } catch (historyError) {
+          console.error('Error fetching attempt history:', historyError);
+        }
+      } else {
+        // For other errors
+        toast.error(error.response?.data?.message || 'Failed to fetch exam details');
+        console.error('Error fetching exam data:', error);
+      }
+    }
+  }, [params.examId, fetchQuestion]);
+  
+  // Fetch exam data and check for max attempts on component mount
   useEffect(() => {
-    fetchExamStatus();
+    fetchExamData();
   }, [examId]);
   
   // Set up timer to update remaining time
@@ -67,93 +122,71 @@ const AttendExam = () => {
     }
   }, [examStatus, timeRemaining]);
   
-  // Fetch exam status
-  const fetchExamStatus = async () => {
+  // Fetch question based on page number
+  const fetchQuestion = async (pageNumber) => {
     try {
       setLoading(true);
+      const sessionId = localStorage.getItem('examSessionId');
       
-      // Get auth token from localStorage
-      const token = localStorage.getItem('token');
-      
-      if (!token) {
-        setError('You must be logged in to access the exam');
+      if (!sessionId) {
+        setError('Session expired. Please login again to continue.');
         setLoading(false);
         return;
       }
       
-      const response = await apiRequest(EndPOINTS.examAttendence(examId), {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      // Use examAttendanceApi for consistency
+      const response = await examAttendanceApi.getExamQuestion(examId, pageNumber);
       
-      if (response.data) {
-        setExamStatus(response.data);
-        setTimeRemaining(response.data.timeRemaining || 0);
-        fetchQuestion(1);
-      } else {
-        // If no existing attendance, start a new exam session
-        fetchQuestion(1);
-      }
-    } catch (err) {
-      console.error('Error fetching exam status:', err);
-      if (err.response && err.response.status === 401) {
-        setError('Session expired. Please login again.');
-      } else {
-        setError('Failed to load exam. Please try again later.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-  
-  // Fetch question by page number
-  const fetchQuestion = async (page) => {
-    try {
-      setLoading(true);
-      
-      // Get auth token from localStorage
-      const token = localStorage.getItem('token');
-      
-      if (!token) {
-        setError('You must be logged in to access the exam');
+      // Standardized check for max attempts
+      if (response && (
+        response.maxAttemptsReached === true || 
+        (response.message && response.message.toLowerCase().includes("maximum attempts")) ||
+        (response.error && response.error.toLowerCase().includes("maximum attempts"))
+      )) {
+        console.log('Maximum attempts detected in question fetch', response);
+        setMaxAttemptsReached(true);
+        setAttemptHistory(response.attendanceHistory || response.attempts || []);
         setLoading(false);
         return;
       }
       
-      const response = await apiRequest(EndPOINTS.questionFetch(examId), {
-        params: { page },
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      
       if (response.data) {
-        setCurrentQuestion(response.data.question);
-        setSelectedAnswer(response.data.userAnswer || '');
-        setCurrentPage(response.data.currentPage || page);
+        setCurrentQuestion(response.data);
+        setSelectedAnswer('');
+        setCurrentPage(pageNumber);
         
-        // Update exam status if provided
-        if (response.data.totalQuestions) {
-          setExamStatus(prev => ({
-            ...prev,
-            totalPages: response.data.totalPages,
-            totalQuestions: response.data.totalQuestions,
-            timeRemaining: response.data.timeRemaining
-          }));
-          
-          if (response.data.timeRemaining) {
-            setTimeRemaining(response.data.timeRemaining);
-          }
+        // If the question is already answered, set the selected answer
+        if (response.data.userAnswer) {
+          setSelectedAnswer(response.data.userAnswer);
+        }
+        
+        // Update timer if provided
+        if (response.data.remainingTime) {
+          setTimeRemaining(response.data.remainingTime);
+        }
+      } else {
+        setError('Failed to load question');
+      }
+    } catch (error) {
+      console.error('Error fetching question:', error);
+      
+      // Check for max attempts in error response
+      if (error.response && error.response.data) {
+        const responseData = error.response.data;
+        if (
+          responseData.maxAttemptsReached === true || 
+          (responseData.message && responseData.message.toLowerCase().includes("maximum attempts")) ||
+          (responseData.error && responseData.error.toLowerCase().includes("maximum attempts"))
+        ) {
+          console.log('Maximum attempts detected in error response during question fetch', responseData);
+          setMaxAttemptsReached(true);
+          setAttemptHistory(responseData.attendanceHistory || responseData.attempts || []);
+          setLoading(false);
+          return;
         }
       }
-    } catch (err) {
-      console.error('Error fetching question:', err);
-      if (err.response && err.response.status === 401) {
-        setError('Session expired. Please login again.');
-      } else {
-        setError('Failed to load question. Please try again later.');
-      }
+      
+      setError('An error occurred while loading the question');
     } finally {
       setLoading(false);
     }
@@ -186,7 +219,9 @@ const AttendExam = () => {
       // Prepare request data and headers
       const requestData = {
         questionId: currentQuestion._id,
-        selectedAnswer: selectedAnswer
+        selectedAnswer: selectedAnswer,
+        // Include newAttempt flag if this is a second attempt
+        ...(isNewAttempt && { newAttempt: true })
       };
       
       console.log('Submitting answer:', requestData);
@@ -235,16 +270,17 @@ const AttendExam = () => {
       const sessionId = localStorage.getItem('sessionId');
       
       if (!sessionId) {
-        setError('You must be logged in to complete the exam');
         setSubmitting(false);
         return;
       }
       
       console.log('Completing exam with ID:', examId);
       
+      const requestData = isNewAttempt ? { newAttempt: true } : {};
+      
       const response = await apiRequest(
         EndPOINTS.completeExam(examId),
-        {}, // Empty data object for POST request
+        requestData, 
         {
           headers: {
             'Authorization': sessionId,
@@ -262,46 +298,15 @@ const AttendExam = () => {
       }
     } catch (err) {
       console.error('Error completing exam:', err);
-      setError('Failed to complete exam. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
   
-  // Fetch exam result
-  const fetchExamResult = async () => {
-    try {
-      setLoading(true);
-      
-      // Get auth token from localStorage
-      const token = localStorage.getItem('token');
-      
-      if (!token) {
-        setError('You must be logged in to view results');
-        setLoading(false);
-        return;
-      }
-      
-      const response = await apiRequest(EndPOINTS.examResult(examId), {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      
-      if (response.data) {
-        setExamResult(response.data);
-        setExamStatus(prev => ({ ...prev, completed: true }));
-      }
-    } catch (err) {
-      console.error('Error fetching exam result:', err);
-      if (err.response && err.response.status === 401) {
-        setError('Session expired. Please login again.');
-      } else {
-        setError('Failed to load exam results. Please try again later.');
-      }
-    } finally {
-      setLoading(false);
-    }
+  // Format score as percentage
+  const formatScore = (score, total) => {
+    if (!total) return "0%";
+    return `${Math.round((score / total) * 100)}%`;
   };
   
   // Format time display (minutes)
@@ -315,6 +320,77 @@ const AttendExam = () => {
   // Calculate progress percentage
   const calculateProgress = () => {
     return (currentPage / examStatus.totalPages) * 100;
+  };
+  
+  // Render maximum attempts reached view
+  const renderMaxAttemptsReachedView = () => {
+    return (
+      <Container maxWidth="md" sx={{ mt: 4, mb: 4 }}>
+        <Paper elevation={3} sx={{ p: 4 }}>
+          <Box sx={{ textAlign: 'center', mb: 4 }}>
+            <Error color="error" sx={{ fontSize: 60, mb: 2 }} />
+            <Typography variant="h4" gutterBottom color="error">
+              Maximum Attempts Reached
+            </Typography>
+            <Typography variant="body1" gutterBottom>
+              You have already taken this exam 2 times, which is the maximum allowed.
+            </Typography>
+          </Box>
+          
+          <Box sx={{ mb: 4 }}>
+            <Typography variant="h6" gutterBottom>
+              Your Previous Attempts:
+            </Typography>
+            
+            {attemptHistory.length > 0 ? (
+              <List sx={{ bgcolor: 'background.paper', borderRadius: 1 }}>
+                {attemptHistory.map((attempt, index) => (
+                  <React.Fragment key={attempt._id || index}>
+                    <ListItem>
+                      <ListItemText
+                        primary={`Attempt ${attempt.attemptNumber}`}
+                        secondary={
+                          <>
+                            <Typography variant="body2" component="span">
+                              Score: {formatScore(attempt.score, attempt.totalQuestions)}
+                            </Typography>
+                            <br />
+                            <Typography variant="body2" component="span">
+                              Status: {attempt.status}
+                            </Typography>
+                          </>
+                        }
+                      />
+                    </ListItem>
+                    {index < attemptHistory.length - 1 && <Divider />}
+                  </React.Fragment>
+                ))}
+              </List>
+            ) : (
+              <Typography color="text.secondary">No attempt history available.</Typography>
+            )}
+          </Box>
+          
+          <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2 }}>
+            <Button
+              variant="outlined"
+              onClick={() => navigate('/available-exams')}
+              startIcon={<ArrowBack />}
+            >
+              Back to Exams
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={() => navigate(`/exam-results/${examId}`)}
+              startIcon={<History />}
+            >
+              View Detailed Results
+            </Button>
+          </Box>
+        </Paper>
+      </Container>
+    );
   };
   
   // Render result view
@@ -495,7 +571,7 @@ const AttendExam = () => {
     );
   };
 
-  if (loading && !currentQuestion && !examResult) {
+  if (loading && !currentQuestion && !examResult && !maxAttemptsReached) {
     return (
       <Container sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80vh' }}>
         <CircularProgress size={60} />
@@ -505,15 +581,8 @@ const AttendExam = () => {
   
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: '#f5f5f5', py: 4 }}>
-      {error && (
-        <Container maxWidth="md">
-          <Alert severity="error" sx={{ mb: 3 }}>
-            {error}
-          </Alert>
-        </Container>
-      )}
-      
-      {examStatus?.completed ? renderResultView() : renderExamInterface()}
+      {maxAttemptsReached ? renderMaxAttemptsReachedView() :
+        examStatus?.completed ? renderResultView() : renderExamInterface()}
     </Box>
   );
 };
