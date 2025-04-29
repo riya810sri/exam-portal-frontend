@@ -32,6 +32,10 @@ export const EndPOINTS = {
         url: `${API_BASE_URL}/api/exams/approved`,
         method: Methods.GET
     },
+    passedExams: {
+        url: `${API_BASE_URL}/api/admin/passed-exams`,
+        method: Methods.GET
+    },
     questionForm:{
         url:`${API_BASE_URL}/api/questions`,
         method:Methods.POST

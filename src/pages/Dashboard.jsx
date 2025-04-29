@@ -19,7 +19,7 @@ const Dashboard = () => {
     const userData = localStorage.getItem('user');
     if (userData) {
       const user = JSON.parse(userData);
-      setUsername(user.username);
+      setUsername(user.username || user.name || 'User');
     }
 
     // Fetch exam data
@@ -29,13 +29,41 @@ const Dashboard = () => {
   const fetchExamData = async () => {
     try {
       setLoading(true);
-      const data = await examAttendanceApi.getMyExams();
-      setExamSummary(data.summary);
-      setExams(data.exams);
+      setError(null);
+      const sessionId = localStorage.getItem('sessionId');
+      if (!sessionId) {
+        throw new Error('No authentication token found. Please login again.');
+      }
+      
+      const data = await examAttendanceApi.getMyExamHistory(sessionId);
+      const data2 = await examAttendanceApi.getMyExams(sessionId);
+      console.log("Dashboard data received:", data);
+      if (data && typeof data === 'object') {
+        // Handle different response structures
+        if (data.summary) {
+          setExamSummary(data.summary);
+        } else {
+          // Create a summary from the exams array if no summary is provided
+          const examsList = Array.isArray(data.exams) ? data.exams : [];
+          const summaryData = {
+            totalExams: examsList.length,
+            totalAttempts: examsList.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? exam.attempts.length : 0), 0),
+            completedAttempts: examsList.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? exam.attempts.filter(a => a.status === 'COMPLETED').length : 0), 0),
+            passedExams: examsList.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? (exam.attempts.some(a => a.passed === true) ? 1 : 0) : 0), 0)
+          };
+          setExamSummary(summaryData);
+        }
+        
+        setExams(Array.isArray(data2.exams) ? data2.exams : []);
+      } else {
+        console.warn("Unexpected data format:", data);
+        throw new Error('Received unexpected data format from server');
+      }
+      
       setLoading(false);
     } catch (err) {
       console.error("Error fetching exam data:", err);
-      setError("Failed to load exam data. Please try again later.");
+      setError(err.message || "Failed to load exam data. Please try again later.");
       setLoading(false);
     }
   };
@@ -74,9 +102,9 @@ const Dashboard = () => {
         </div>
         
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
-          <h3 className="text-gray-400 mb-2">Completed Attempts</h3>
+          <h3 className="text-gray-400 mb-2">Completed Exams</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{loading ? "..." : examSummary.completedAttempts}</span>
+            <span className="text-3xl">{loading ? "..." : examSummary.completedExams}</span>
             <span className="text-2xl text-gray-600">✅</span>
           </div>
         </div>
@@ -103,17 +131,19 @@ const Dashboard = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {exams.map((exam) => (
-              <div key={exam.examId} className="bg-gray-800 rounded-lg overflow-hidden shadow-lg">
+              <div key={exam._id || exam.examId} className="bg-gray-800 rounded-lg overflow-hidden shadow-lg">
                 <div className="p-5">
-                  <h3 className="text-lg font-bold mb-2">{exam.examTitle}</h3>
-                  <p className="text-gray-400 mb-4">{exam.examDescription || 'No description available'}</p>
+                  <h3 className="text-lg font-bold mb-2">{exam.title || exam.examTitle}</h3>
+                  <p className="text-gray-400 mb-4">{exam.description || exam.examDescription || 'No description available'}</p>
                   
                   <div className="mb-4">
-                    <span className="text-sm font-medium text-gray-300">Attempts: {exam.attempts.length}</span>
+                    <span className="text-sm font-medium text-gray-300">
+                      Attempts: {Array.isArray(exam.attempts) ? exam.attempts.length : 0}
+                    </span>
                   </div>
                   
                   {/* Last attempt status */}
-                  {exam.attempts.length > 0 && (
+                  {Array.isArray(exam.attempts) && exam.attempts.length > 0 && (
                     <div className="mb-4">
                       <h4 className="text-sm font-medium mb-1">Last Attempt:</h4>
                       <div className="flex items-center">
@@ -130,7 +160,9 @@ const Dashboard = () => {
                       </div>
                       {exam.attempts[0].status === 'COMPLETED' && (
                         <div className="mt-1 text-sm">
-                          Score: {exam.attempts[0].score}/{exam.attempts[0].totalQuestions} ({exam.attempts[0].percentage}%)
+                          Score: {exam.attempts[0].score}/{exam.attempts[0].totalQuestions} 
+                          ({exam.attempts[0].percentage || 
+                            Math.round((exam.attempts[0].score / exam.attempts[0].totalQuestions) * 100)}%)
                         </div>
                       )}
                     </div>
@@ -138,13 +170,13 @@ const Dashboard = () => {
                   
                   <div className="mt-4 flex space-x-2">
                     <Link
-                      to={`/exam-details/${exam.examId}`}
+                      to={`/exam-details/${exam._id || exam.examId}`}
                       className="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700 transition"
                     >
                       View Details
                     </Link>
                     <Link
-                      to={`/attend-exam/${exam.examId}`}
+                      to={`/attend-exam/${exam._id || exam.examId}`}
                       className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700 transition"
                     >
                       Take Exam

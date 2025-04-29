@@ -118,11 +118,14 @@ const AdminDashboard = () => {
   const [notification, setNotification] = useState({ open: false, message: '', severity: 'success' });
   const [stats, setStats] = useState({ totalUsers: 0, activeExams: 0, totalCourses: 0 });
   const [activeExamsData, setActiveExamsData] = useState(null);
+  const [userPassedExams, setUserPassedExams] = useState([]);
+  const [loadingPassedExams, setLoadingPassedExams] = useState(false);
 
   useEffect(() => {
     // Fetch users count and active exams when component mounts
     fetchTotalUsers();
     fetchActiveExams();
+    fetchUserPassedExams();
     
     // Only fetch exam stats if there is an examId
     if (examId) {
@@ -202,6 +205,43 @@ const AdminDashboard = () => {
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchUserPassedExams = async () => {
+    try {
+      setLoadingPassedExams(true);
+      const sessionId = localStorage.getItem('sessionId');
+      
+      const response = await apiRequest(
+        {
+          url: `${EndPOINTS.myExams.url}?statusFilter=passed`,
+          method: EndPOINTS.myExams.method
+        },
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      if (response && Array.isArray(response.exams)) {
+        setUserPassedExams(response.exams);
+      } else if (Array.isArray(response)) {
+        setUserPassedExams(response);
+      } else {
+        setUserPassedExams([]);
+      }
+    } catch (error) {
+      console.error("Error fetching user passed exams:", error);
+      setNotification({
+        open: true,
+        message: 'Failed to fetch passed exams. Please try again.',
+        severity: 'error'
+      });
+    } finally {
+      setLoadingPassedExams(false);
     }
   };
 
@@ -507,130 +547,75 @@ const AdminDashboard = () => {
         </Paper>
       )}
 
-      {/* Certificate Management Section */}
-      {/* <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>
-        <Typography variant="h5" gutterBottom sx={{ color: '#0d47a1', fontSize: {xs: '1.2rem', sm: '1.5rem'} }}>
-          Certificate Management
-        </Typography>
-        <Typography variant="body2" sx={{ mb: 3, fontSize: {xs: '0.8rem', sm: '0.875rem'} }}>
-          Generate and manage certificates for students.
-        </Typography>
-        <Button 
-          variant="contained" 
-          color="primary" 
-          startIcon={<WorkspacePremium />}
-          onClick={handleOpenCertificateDialog}
-          sx={{ mb: 2, width: {xs: '100%', sm: 'auto'} }}
-          size="medium"
-        >
-          Generate New Certificate
-        </Button>
-      </Paper> */}
-
-      {/* Exam Management Section */}
+      {/* Passed Exams Section for Normal Users */}
       <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>
-        <Typography variant="h5" gutterBottom sx={{ color: '#0d47a1', fontSize: {xs: '1.2rem', sm: '1.5rem'} }}>
-          Exam Management
+        <Typography variant="h5" gutterBottom sx={{ color: '#4caf50', fontSize: {xs: '1.2rem', sm: '1.5rem'}, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <WorkspacePremium sx={{ color: '#4caf50' }} /> Your Passed Exams
         </Typography>
         <Typography variant="body2" sx={{ mb: 3, fontSize: {xs: '0.8rem', sm: '0.875rem'} }}>
-          Create, manage, and monitor exams for your students.
+          View all exams that you have successfully passed.
         </Typography>
-        <Grid container spacing={2}>
-          <Grid item xs={12} sm={6} md={6}>
-            <Card sx={{ height: '100%' }}>
-              <CardActionArea 
-                component={Link} 
-                to="/exam/create-exam" 
-                sx={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
-              >
-                <CardContent sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexGrow: 1, p: {xs: 1.5, sm: 2} }}>
-                  <Add color="primary" sx={{ fontSize: {xs: 36, sm: 48}, mb: 1 }} />
-                  <Typography variant="h6" component="div" align="center" sx={{ fontSize: {xs: '1rem', sm: '1.25rem'} }}>
-                    Create Exam
+
+        {loadingPassedExams ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', my: 3 }}>
+            <CircularProgress size={40} />
+          </Box>
+        ) : userPassedExams.length > 0 ? (
+          <Grid container spacing={2}>
+            {userPassedExams.map((exam) => (
+              <Grid item xs={12} md={6} key={exam.examId}>
+                <Paper 
+                  elevation={1} 
+                  sx={{ 
+                    p: 2, 
+                    border: '1px solid #4caf50',
+                    borderRadius: 2,
+                    transition: 'transform 0.2s',
+                    '&:hover': { transform: 'translateY(-3px)', boxShadow: 3 }
+                  }}
+                >
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                    <Typography variant="h6">{exam.examTitle}</Typography>
+                    <Chip 
+                      label={`Passed (${exam.attempts && exam.attempts[0] ? exam.attempts[0].percentage : '0'}%)`}
+                      color="success"
+                      size="small"
+                      icon={<WorkspacePremium fontSize="small" />}
+                      sx={{ position: 'relative' }}
+                    />
+                  </Box>
+                  <Typography variant="body2" sx={{ mb: 1 }}>
+                    {exam.examDescription || 'No description available'}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 1, fontSize: {xs: '0.75rem', sm: '0.875rem'} }}>
-                    Create a new exam with customizable settings
-                  </Typography>
-                </CardContent>
-              </CardActionArea>
-            </Card>
+                  {exam.attempts && exam.attempts.length > 0 && (
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 2 }}>
+                      <Typography variant="body2">
+                        Score: <b>{exam.attempts[0].score}/{exam.attempts[0].totalScore}</b>
+                      </Typography>
+                      <Typography variant="body2">
+                        Percentage: <b>{exam.attempts[0].percentage}%</b>
+                      </Typography>
+                      <Button 
+                        size="small" 
+                        component={Link} 
+                        to={`/exam-results/${exam.attemptId || exam.attempts[0]._id}`}
+                        variant="outlined"
+                        color="primary"
+                      >
+                        View Details
+                      </Button>
+                    </Box>
+                  )}
+                </Paper>
+              </Grid>
+            ))}
           </Grid>
-          
-          <Grid item xs={12} sm={6} md={6}>
-            <Card sx={{ height: '100%' }}>
-              <CardActionArea 
-                component={Link} 
-                to="/exam" 
-                sx={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
-              >
-                <CardContent sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexGrow: 1, p: {xs: 1.5, sm: 2} }}>
-                  <Assessment color="primary" sx={{ fontSize: {xs: 36, sm: 48}, mb: 1 }} />
-                  <Typography variant="h6" component="div" align="center" sx={{ fontSize: {xs: '1rem', sm: '1.25rem'} }}>
-                    Manage Exams
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 1, fontSize: {xs: '0.75rem', sm: '0.875rem'} }}>
-                    View and edit existing exams
-                  </Typography>
-                </CardContent>
-              </CardActionArea>
-            </Card>
-          </Grid>
-        </Grid>
+        ) : (
+          <Alert severity="info">
+            You haven't passed any exams yet. Keep practicing!
+          </Alert>
+        )}
       </Paper>
-
-      {/* Role Management Section 
-      <Paper sx={{ p: {xs: 2, sm: 3}, mb: 4 }}>
-        <Typography variant="h5" gutterBottom sx={{ color: '#0d47a1', fontSize: {xs: '1.2rem', sm: '1.5rem'} }}>
-          Role Management
-        </Typography>
-        <Typography variant="body2" sx={{ mb: 3, fontSize: {xs: '0.8rem', sm: '0.875rem'} }}>
-          Manage user roles and permissions across the platform.
-        </Typography>
-        <Grid container spacing={2}>
-          <Grid item xs={12} sm={6} md={4}>
-            <Button 
-              component={Link} 
-              to="/create-role" 
-              variant="contained" 
-              color="primary"
-              startIcon={<Add />}
-              fullWidth
-              size="medium"
-              sx={{ py: {xs: 1, sm: 1.5}, fontSize: {xs: '0.8rem', sm: '0.875rem'} }}
-            >
-              Create New Role
-            </Button>
-          </Grid>
-          <Grid item xs={12} sm={6} md={4}>
-            <Button 
-              component={Link} 
-              to="/assign-role" 
-              variant="contained" 
-              color="secondary"
-              startIcon={<People />}
-              fullWidth
-              size="medium"
-              sx={{ py: {xs: 1, sm: 1.5}, fontSize: {xs: '0.8rem', sm: '0.875rem'} }}
-            >
-              Assign Role to User
-            </Button>
-          </Grid>
-          <Grid item xs={12} md={4}>
-            <Button 
-              component={Link} 
-              to="/check-role" 
-              variant="contained" 
-              color="info"
-              startIcon={<Security />}
-              fullWidth
-              size="medium"
-              sx={{ py: {xs: 1, sm: 1.5}, fontSize: {xs: '0.8rem', sm: '0.875rem'} }}
-            >
-              Check User Roles
-            </Button>
-          </Grid>
-        </Grid>
-      </Paper>*/}
 
       {/* Certificate Generation Dialog */}
       <Dialog open={openDialog} onClose={handleCloseCertificateDialog} maxWidth="md" fullWidth>

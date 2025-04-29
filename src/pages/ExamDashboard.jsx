@@ -1,39 +1,46 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { useNavigate } from 'react-router-dom';
-import {apiRequest} from '../config/api'
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Container,
-  Typography,
-  Grid,
-  Paper,
-  Box,
-  Button,
-  Divider,
-  Skeleton,
-  Alert,
-  CircularProgress,
-  Chip
+  Container, Grid, Paper, Typography, Button, Box, Divider, CircularProgress, Chip, Alert, Skeleton,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TablePagination
 } from '@mui/material';
+import examAttendanceApi from '../api/examAttendanceApi';
 import {
   ViewList,
   BarChart,
   School,
-  CalendarMonth,
   QuestionAnswer,
   Check,
   HourglassEmpty,
   UpdateOutlined,
-  EmojiEvents,
-  AccessTime
+  AccessTime,
+  EmojiEvents
 } from '@mui/icons-material';
+import {apiRequest} from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
+
+// Styling - moved to the top of the file to avoid reference errors
+const cardStyle = (borderColor) => ({
+  p: 2,
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  textAlign: 'center',
+  height: '100%',
+  borderTop: `4px solid ${borderColor}`
+});
 
 const ExamDashboard = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [exams, setExams] = useState([]);
   const [myExams, setMyExams] = useState([]);
+  const [passedExams, setPassedExams] = useState([]); // For normal users
+  const [adminPassedExams, setAdminPassedExams] = useState([]); // For admin users
+  const [passedExamsPage, setPassedExamsPage] = useState(1);
+  const [passedExamsLimit, setPassedExamsLimit] = useState(10);
+  const [passedExamsTotal, setPassedExamsTotal] = useState(0);
+  const [passedExamsTotalPages, setPassedExamsTotalPages] = useState(1);
   const [examSummary, setExamSummary] = useState({
     totalExams: 0,
     totalAttempts: 0,
@@ -45,7 +52,8 @@ const ExamDashboard = () => {
     completedExams: 0,
     averageScore: 0,
     upcomingExams: 0,
-    pendingExams: 0
+    pendingExams: 0,
+    totalPassedExams: 0
   });
  
   const user = JSON.parse(localStorage.getItem('user'));
@@ -74,6 +82,58 @@ const ExamDashboard = () => {
     }
   };
 
+  // Handle pagination change for passed exams table
+  const handleChangePage = (event, newPage) => {
+    setPassedExamsPage(newPage + 1);
+  };
+
+  const handleChangeRowsPerPage = (event) => {
+    setPassedExamsLimit(parseInt(event.target.value, 10));
+    setPassedExamsPage(1);
+  };
+
+  useEffect(() => {
+    // Fetch passed exams for admin users when page or limit changes
+    if (user?.role === 'admin' && sessionId) {
+      fetchAdminPassedExams();
+    }
+  }, [passedExamsPage, passedExamsLimit]);
+
+  // Function to fetch passed exams for admin users
+  const fetchAdminPassedExams = async () => {
+    try {
+      const passedExamsResponse = await apiRequest(
+        {
+          url: `${EndPOINTS.examHistory.url}}`,
+          method: EndPOINTS.passedExams.method
+        },
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      if (passedExamsResponse) {
+        console.log("Passed exams response:", passedExamsResponse);
+        
+        // Extract data from the response correctly
+        setAdminPassedExams(passedExamsResponse.passedExams || []);
+        setPassedExamsTotal(passedExamsResponse.total || 0);
+        setPassedExamsTotalPages(passedExamsResponse.totalPages || 1);
+        
+        // Update stats to include total passed exams from the API response
+        setStats(prevStats => ({
+          ...prevStats,
+          totalPassedExams: passedExamsResponse.total || 0
+        }));
+      }
+    } catch (err) {
+      console.error("Error fetching admin passed exams:", err);
+    }
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
@@ -92,17 +152,33 @@ const ExamDashboard = () => {
         );
         console.log("My exams response:", myExamsResponse);
         
-        // Handle response for normal users
-        if (myExamsResponse && myExamsResponse.summary) {
-          // Set exam summary data directly from the API response
-          setExamSummary({
-            totalExams: myExamsResponse.summary.totalExams || 0,
-            totalAttempts: myExamsResponse.summary.totalAttempts || 0,
-            completedAttempts: myExamsResponse.summary.completedAttempts || 0,
-            passedExams: myExamsResponse.summary.passedExams || 0
-          });
-          
-          setMyExams(myExamsResponse.exams || []);
+        // Fetch passed exams for normal users
+        if (user?.role !== 'admin') {
+          try {
+            
+            const passedExamsResponse = await examAttendanceApi.getMyExamHistory(sessionId);
+              
+            console.log("Passed exams response:", passedExamsResponse.summary);
+          } catch (err) {
+            console.error("Error fetching passed exams:", err);
+            // Don't set main error state, just log the error
+          }
+        }
+        if (user?.role !== 'admin') {
+          const passedExamsResponse = await examAttendanceApi.getMyExamHistory(sessionId);
+          // Handle response for normal users
+          if (passedExamsResponse && passedExamsResponse.summary) {
+            // Set exam summary data directly from the API response
+            setExamSummary({
+              totalExams: passedExamsResponse.summary.totalExams || 0,
+              totalAttempts: passedExamsResponse.summary.totalAttempts || 0,
+              completedAttempts: passedExamsResponse.summary.completedExams || 0,
+              passedExams: passedExamsResponse.summary.passedExams || 0
+            });
+            
+            setMyExams(myExamsResponse.exams || []);
+        }
+
           
           // For normal users, immediately update stats using summary data
           if (user?.role !== 'admin') {
@@ -242,10 +318,14 @@ const ExamDashboard = () => {
             completedExams,
             averageScore,
             upcomingExams,
-            pendingExams
+            pendingExams,
+            totalPassedExams: 0 // Will be updated by fetchAdminPassedExams
           });
 
           setExams(response);
+
+          // Fetch passed exams data for admin
+          fetchAdminPassedExams();
         }
       } catch (err) {
         console.error("Error fetching exams:", err);
@@ -276,11 +356,13 @@ const ExamDashboard = () => {
 
   const handleDeleteExam = async (examId) => {
     try {
-      const data = await apiRequest(EndPOINTS.deleteExam(examId), {
-        headers: {
+      await apiRequest(
+        EndPOINTS.deleteExam(examId),
+        null,
+        {
           Authorization: sessionId
         }
-      });
+      );
 
       // Update the exams state to remove the deleted exam
       const updatedExams = exams.filter((exam) => exam._id !== examId);
@@ -418,7 +500,7 @@ const ExamDashboard = () => {
               <Grid item xs={12} sm={6} md={3}>
                 <Paper sx={cardStyle('#2196f3')}>
                   <School sx={{ fontSize: 40, color: '#2196f3', mb: 1 }} />
-                  <Typography variant="h6">Completed Attempts</Typography>
+                  <Typography variant="h6">Completed Exams</Typography>
                   {loading ? (
                     <Skeleton width="60%" height={40} />
                   ) : (
@@ -446,7 +528,7 @@ const ExamDashboard = () => {
               </Grid>
             </>
           ) : (
-            // Admin stats (existing implementation)
+            // Admin stats (existing implementation with added Passed Exams card)
             <>
               <Grid item xs={12} sm={6} md={4} lg>
                 <Paper sx={cardStyle('#4caf50')}>
@@ -514,6 +596,20 @@ const ExamDashboard = () => {
                   </Paper>
                 </Grid>
               )}
+
+              {/* New Card for Passed Exams - Admin Only */}
+              <Grid item xs={12} sm={6} md={4} lg>
+                <Paper sx={cardStyle('#4caf50')}>
+                  <EmojiEvents sx={{ fontSize: 40, color: '#4caf50', mb: 1 }} />
+                  <Typography variant="h6">Passed Exams</Typography>
+                  {loading ? (
+                    <Skeleton width="60%" height={40} />
+                  ) : (
+                    <Typography variant="h4" sx={{ fontWeight: 'bold', my: 1 }}>{stats.totalPassedExams}</Typography>
+                  )}
+                  <Button variant="text" size="small" onClick={() => document.getElementById('passed-exams-section').scrollIntoView({ behavior: 'smooth' })}>View Details</Button>
+                </Paper>
+              </Grid>
             </>
           )}
         </Grid>
@@ -585,6 +681,56 @@ const ExamDashboard = () => {
                 </Button>
               </Box>
             )}
+          </Grid>
+        )}
+
+        {/* Passed Exams Section for normal users */}
+        {user?.role !== 'admin' && passedExams.length > 0 && (
+          <Grid item xs={12}>
+            <Typography variant="h6" sx={{ mt: 3 }}>
+              <EmojiEvents sx={{ mr: 1, verticalAlign: 'middle', color: '#ffc107' }} />
+              Your Passed Exams
+            </Typography>
+            <Divider sx={{ mb: 2 }} />
+            <Grid container spacing={2}>
+              {passedExams.map((exam) => (
+                <Grid item xs={12} md={6} key={exam.examId}>
+                  <Paper sx={{ p: 2, border: '1px solid #ffc107' }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                      <Typography variant="h6">{exam.examTitle}</Typography>
+                      <Chip 
+                        label="PASSED"
+                        color="success"
+                        size="small"
+                        icon={<EmojiEvents fontSize="small" />}
+                      />
+                    </Box>
+                    <Typography variant="body2" sx={{ mb: 1 }}>
+                      {exam.examDescription || 'No description available'}
+                    </Typography>
+                    {exam.attempts && exam.attempts.length > 0 && (
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 2 }}>
+                        <Typography variant="body2">
+                          Score: <b>{exam.attempts[0].score}/{exam.attempts[0].totalScore}</b>
+                        </Typography>
+                        <Typography variant="body2">
+                          Percentage: <b>{exam.attempts[0].percentage}%</b>
+                        </Typography>
+                        <Button 
+                          size="small" 
+                          component={Link} 
+                          to={`/exam-results/${exam.attemptId || exam.attempts[0]._id}`}
+                          variant="outlined"
+                          color="primary"
+                        >
+                          View Details
+                        </Button>
+                      </Box>
+                    )}
+                  </Paper>
+                </Grid>
+              ))}
+            </Grid>
           </Grid>
         )}
 
@@ -668,6 +814,76 @@ const ExamDashboard = () => {
           </Grid>
         )}
 
+        {/* Passed Exams Table for Admin */}
+        {user?.role === 'admin' && (
+          <Grid item xs={12} id="passed-exams-section">
+            <Typography variant="h6" sx={{ mt: 5, mb: 2 }}>
+              <EmojiEvents sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
+              Passed Exams
+            </Typography>
+            <Paper sx={{ p: 2 }}>
+              {loading ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', my: 3 }}><CircularProgress /></Box>
+              ) : adminPassedExams.length > 0 ? (
+                <>
+                  <TableContainer>
+                    <Table sx={{ minWidth: 650 }} aria-label="passed exams table">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Exam Title</TableCell>
+                          <TableCell>Student Name</TableCell>
+                          <TableCell align="right">Score</TableCell>
+                          <TableCell align="right">Total Questions</TableCell>
+                          <TableCell align="right">Percentage</TableCell>
+                          <TableCell align="center">Time Taken</TableCell>
+                          <TableCell>Passed On</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {adminPassedExams.map((exam) => (
+                          <TableRow key={exam.attendanceId} hover>
+                            <TableCell>{exam.examTitle}</TableCell>
+                            <TableCell>
+                              {exam.user?.name || 'Unknown'}
+                              <Typography variant="caption" display="block" color="textSecondary">
+                                {exam.user?.email}
+                              </Typography>
+                            </TableCell>
+                            <TableCell align="right">{exam.score}</TableCell>
+                            <TableCell align="right">{exam.totalQuestions}</TableCell>
+                            <TableCell align="right">
+                              <Chip 
+                                label={`${exam.percentage}%`} 
+                                color={parseFloat(exam.percentage) >= 70 ? "success" : "warning"} 
+                                size="small"
+                              />
+                            </TableCell>
+                            <TableCell align="center">{exam.timeTaken}</TableCell>
+                            <TableCell>{exam.passedOn}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                  <TablePagination
+                    component="div"
+                    count={passedExamsTotal}
+                    page={passedExamsPage - 1}
+                    onPageChange={handleChangePage}
+                    rowsPerPage={passedExamsLimit}
+                    onRowsPerPageChange={handleChangeRowsPerPage}
+                    rowsPerPageOptions={[5, 10, 25, 50]}
+                  />
+                </>
+              ) : (
+                <Typography variant="body1" sx={{ textAlign: 'center', py: 4 }}>
+                  No passed exams found.
+                </Typography>
+              )}
+            </Paper>
+          </Grid>
+        )}
+
         {/* Support Section */}
         <Grid item xs={12}>
           <Paper sx={{ p: 3, mt: 2 }}>
@@ -691,16 +907,5 @@ const ExamDashboard = () => {
     </Container>
   );
 };
-
-// Styling
-const cardStyle = (borderColor) => ({
-  p: 2,
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  textAlign: 'center',
-  height: '100%',
-  borderTop: `4px solid ${borderColor}`
-});
 
 export default ExamDashboard;

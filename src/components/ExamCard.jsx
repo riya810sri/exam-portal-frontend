@@ -18,7 +18,8 @@ import {
   List,
   ListItem,
   ListItemText,
-  Divider
+  Divider,
+  ButtonGroup
 } from '@mui/material';
 import {
   AccessTime,
@@ -27,7 +28,11 @@ import {
   Refresh,
   History,
   Verified,
-  Block
+  Block,
+  Delete,
+  Edit,
+  Settings,
+  AddCircleOutline
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
@@ -45,19 +50,19 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const [bestScore, setBestScore] = useState(null);
   const [bestPercentage, setBestPercentage] = useState(null);
 
-  const user = JSON.parse(localStorage.getItem("user"));
-  const isAdmin = user?.isAdmin;
+  const user = JSON.parse(localStorage.getItem("user") || '{}');
+  // Check both role='admin' and isAdmin=true for backward compatibility
+  const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
   const sessionId = localStorage.getItem("sessionId");
 
   const totalQuestions =
     (exam.sections?.mcqs?.length || 0) +
     (exam.sections?.shortAnswers?.length || 0);
 
-  // Fetch the number of attempts for this exam
   useEffect(() => {
     const fetchAttemptCount = async () => {
       if (!exam._id) return;
-      
+
       setLoadingAttempts(true);
       try {
         const response = await apiRequest(EndPOINTS.examAttempts(exam._id), null, {
@@ -65,7 +70,7 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
             Authorization: sessionId
           }
         });
-        
+
         if (response) {
           if (response.message && response.message.includes("Maximum attempts reached")) {
             setMaxAttemptsReached(true);
@@ -77,14 +82,12 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
             setAttemptCount(0);
           }
 
-          // Set exam pass status
           if (response.userStatus) {
             setExamPassed(response.userStatus.hasPassed || false);
             setBestScore(response.userStatus.bestScore);
             setBestPercentage(response.userStatus.bestPercentage);
           }
 
-          // Check if any attempt has passed the exam
           if (response.attempts && Array.isArray(response.attempts)) {
             const passed = response.attempts.some(attempt => attempt.status === "passed");
             if (passed) {
@@ -105,8 +108,32 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
     fetchAttemptCount();
   }, [exam._id, sessionId]);
 
+  // Add more explicit debugging for admin status
+  useEffect(() => {
+    // Retrieve user data directly on each render to ensure it's current
+    const userData = localStorage.getItem('user');
+    const parsedUser = userData ? JSON.parse(userData) : null;
+    const currentRole = parsedUser?.role;
+    
+    console.log("ExamCard Admin Status Debug:", { 
+      userFromProps: user,
+      userFromStorage: parsedUser,
+      propsRole: user?.role, 
+      storageRole: currentRole,
+      isAdminFromProps: user?.role === 'admin',
+      isAdminDirectCheck: currentRole === 'admin',
+      showDeleteButton,
+      examId: exam._id
+    });
+    
+    // If there's a mismatch between user in localStorage and component state
+    if (currentRole === 'admin' && user?.role !== 'admin') {
+      console.warn("Admin role mismatch detected. Refreshing page to update user data...");
+      // Optional: window.location.reload();
+    }
+  }, [showDeleteButton, isAdmin, user, exam._id]);
+
   const handleStartExam = async () => {
-    // If exam is already passed, show message dialog
     if (examPassed) {
       setOpenDialog(true);
       return;
@@ -114,16 +141,14 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
 
     try {
       setLoadingAttempts(true);
-      // Check eligibility before showing confirmation dialog
       await apiRequest(EndPOINTS.checkExamEligibility(exam._id), null, {
         Authorization: sessionId,
       });
-      
+
       setOpenDialog(true);
       setIsSecondAttempt(attemptCount === 1);
     } catch (error) {
       if (error.message.includes('403')) {
-        // Exam is already passed
         setExamPassed(true);
         setOpenDialog(true);
       } else {
@@ -137,13 +162,11 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
 
   const handleConfirm = () => {
     setOpenDialog(false);
-    
-    // If exam is passed, don't navigate to exam
+
     if (examPassed) {
       return;
     }
-    
-    // For second attempt, use the newAttempt=true parameter in the URL
+
     if (isSecondAttempt) {
       navigate(`/attend-exam/${exam._id}?newAttempt=true`);
     } else {
@@ -163,11 +186,49 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
     setOpenAttemptsDialog(false);
   };
 
-  // Determine if the user can take the exam
+  const deleteExam = async () => {
+    try {
+      console.log("Deleting exam with ID:", exam._id);
+
+      if (!window.confirm(`Are you sure you want to delete the exam "${exam.title}"? This action cannot be undone.`)) {
+        return;
+      }
+
+      const sessionId = localStorage.getItem("sessionId");
+      if (!sessionId) {
+        alert('Authentication required. Please log in again.');
+        return;
+      }
+
+      const response = await apiRequest(
+        EndPOINTS.deleteExam(exam._id),
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+
+      console.log("Delete exam response:", response);
+
+      alert('Exam deleted successfully!');
+
+      if (handleDelete && typeof handleDelete === 'function') {
+        handleDelete(exam._id);
+      } else {
+        window.location.reload();
+      }
+
+    } catch (error) {
+      console.error('Error deleting exam:', error);
+      alert(`Failed to delete exam: ${error.message || 'Unknown error'}`);
+    }
+  };
+
   const canTakeExam = attemptCount < 2 && !exam.completed && !examPassed;
   const isAttemptLimitReached = maxAttemptsReached || attemptCount >= 2;
 
-  // Determine button text based on attempt count and pass status
   const getButtonText = () => {
     if (loadingAttempts) return "Loading...";
     if (examPassed) return "Exam Passed";
@@ -176,7 +237,6 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
     return "Start Exam";
   };
 
-  // Format score as percentage
   const formatScore = (score, total) => {
     if (!total) return "0%";
     return `${Math.round((score / total) * 100)}%`;
@@ -193,17 +253,17 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
           sx={{ position: 'absolute', top: 10, right: 10 }}
         />
       )}
-      
+
       {examPassed && (
         <Chip
-          label="Passed"
+          label={bestPercentage ? `Passed (${bestPercentage}%)` : "Passed"}
           color="success"
           size="small"
           icon={<Verified />}
           sx={{ position: 'absolute', top: 10, right: exam.completed ? 110 : 10 }}
         />
       )}
-      
+
       {attemptCount > 0 && !examPassed && (
         <Chip
           label={`Attempts: ${attemptCount}/2`}
@@ -242,7 +302,7 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
             size="small"
           />
         </Box>
-        
+
         {examPassed && bestPercentage && (
           <Box sx={{ mt: 2, p: 1, bgcolor: 'success.light', borderRadius: 1 }}>
             <Typography variant="body2" color="text.primary">
@@ -252,69 +312,91 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
         )}
       </CardContent>
 
-      <CardActions>
-        {exam.completed ? (
-          <Button
-            variant="outlined"
-            onClick={() => navigate(`/exam-results/${exam._id}`)}
-          >
-            View Results
-          </Button>
-        ) : loadingAttempts ? (
-          <Button
-            variant="contained"
-            color="primary"
-            disabled
-            startIcon={<CircularProgress size={20} color="inherit" />}
-          >
-            Loading...
-          </Button>
-        ) : examPassed ? (
-          <>
-            <Button
-              variant="outlined"
-              color="success"
-              disabled
-              startIcon={<Verified />}
-            >
-              Exam Passed
-            </Button>
+      <CardActions sx={{ display: 'flex', flexDirection: 'column', width: '100%', gap: 1, padding: 2 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', width: '100%', gap: 1, mb: isAdmin ? 1 : 0 }}>
+          {/* Admin buttons - now shown regardless of exam state */}
+          {isAdmin && (
+            <>
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={() => navigate(`/exam/${exam._id}/add-question`)}
+              >
+                Manage Exam
+              </Button>
+              <Button
+                variant="contained"
+                color="error"
+                onClick={deleteExam}
+              >
+                Delete Exam
+              </Button>
+            </>
+          )}
+
+          {/* User action buttons based on exam state */}
+          {exam.completed ? (
             <Button
               variant="outlined"
               onClick={() => navigate(`/exam-results/${exam._id}`)}
             >
               View Results
             </Button>
-          </>
-        ) : isAttemptLimitReached ? (
-          <>
+          ) : loadingAttempts ? (
             <Button
-              variant="outlined"
-              color="error"
+              variant="contained"
+              color="primary"
               disabled
-              startIcon={<History />}
+              startIcon={<CircularProgress size={20} color="inherit" />}
             >
-              Attempt Limit Reached
+              Loading...
             </Button>
+          ) : examPassed ? (
+            <>
+              <Button
+                variant="outlined"
+                color="success"
+                disabled
+                startIcon={<Verified />}
+              >
+                Exam Passed
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={() => navigate(`/exam-results/${exam._id}`)}
+              >
+                View Results
+              </Button>
+            </>
+          ) : isAttemptLimitReached ? (
+            <>
+              <Button
+                variant="outlined"
+                color="error"
+                disabled
+                startIcon={<History />}
+              >
+                Attempt Limit Reached
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={handleViewAttemptHistory}
+              >
+                View Attempts
+              </Button>
+            </>
+          ) : (
             <Button
-              variant="outlined"
-              onClick={handleViewAttemptHistory}
+              variant="contained"
+              color="primary"
+              onClick={handleStartExam}
+              startIcon={attemptCount === 1 ? <Refresh /> : null}
             >
-              View Attempts
+              {getButtonText()}
             </Button>
-          </>
-        ) : (
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={handleStartExam}
-            startIcon={attemptCount === 1 ? <Refresh /> : null}
-          >
-            {getButtonText()}
-          </Button>
-        )}
+          )}
+        </Box>
 
-        {/* Show View Results button if there are previous attempts */}
         {attemptCount > 0 && !exam.completed && !isAttemptLimitReached && !examPassed && (
           <Button
             variant="outlined"
@@ -323,45 +405,27 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
             View Previous Results
           </Button>
         )}
-
-        {/* Add Question Button for Admin */}
-        {isAdmin && (
-          <Button variant="outlined" onClick={() => navigate(`/exam/${exam._id}/add-question`)}>
-            Add Question
-          </Button>
-        )}
-
-        {showDeleteButton && (
-          <Button
-            variant="outlined"
-            color="error"
-            onClick={() => handleDelete(exam._id)}
-          >
-            Delete
-          </Button>
-        )}
       </CardActions>
 
-      {/* Confirmation Dialog for Starting Exam or Exam Passed Message */}
       <Dialog open={openDialog} onClose={handleClose}>
         <DialogTitle>
-          {examPassed 
-            ? "Exam Already Passed" 
-            : isSecondAttempt 
-              ? "Start Second Attempt" 
+          {examPassed
+            ? "Exam Already Passed"
+            : isSecondAttempt
+              ? "Start Second Attempt"
               : "Start Exam Confirmation"}
         </DialogTitle>
         <DialogContent>
           <DialogContentText>
             {examPassed ? (
               <>
-                You have already passed the "{exam.title}" exam with a score of {bestPercentage}%. 
+                You have already passed the "{exam.title}" exam with a score of {bestPercentage}%.
                 According to the rules, you cannot retake an exam that you have already passed.
                 You can view your results and performance details.
               </>
             ) : isSecondAttempt ? (
               <>
-                This will be your <strong>second and final attempt</strong> for "{exam.title}". 
+                This will be your <strong>second and final attempt</strong> for "{exam.title}".
                 The exam has {totalQuestions} questions and must be completed within {exam.duration} minutes.
                 Once started, the timer cannot be paused. Are you ready to begin your final attempt?
               </>
@@ -377,12 +441,12 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
         <DialogActions>
           <Button onClick={handleClose} color="primary">Cancel</Button>
           {examPassed ? (
-            <Button 
+            <Button
               onClick={() => {
                 handleClose();
                 navigate(`/exam-results/${exam._id}`);
-              }} 
-              color="primary" 
+              }}
+              color="primary"
               variant="contained"
             >
               View Results
@@ -395,14 +459,13 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
         </DialogActions>
       </Dialog>
 
-      {/* Dialog for showing attempt history */}
       <Dialog open={openAttemptsDialog} onClose={handleAttemptsDialogClose}>
         <DialogTitle>Exam Attempt History</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>
             You have reached the maximum limit of 2 attempts for this exam.
           </DialogContentText>
-          
+
           {attemptHistory.length > 0 ? (
             <List>
               {attemptHistory.map((attempt, index) => (
@@ -433,12 +496,12 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
         </DialogContent>
         <DialogActions>
           <Button onClick={handleAttemptsDialogClose} color="primary">Close</Button>
-          <Button 
+          <Button
             onClick={() => {
               handleAttemptsDialogClose();
               navigate(`/exam-results/${exam._id}`);
-            }} 
-            color="primary" 
+            }}
+            color="primary"
             variant="contained"
           >
             View Detailed Results

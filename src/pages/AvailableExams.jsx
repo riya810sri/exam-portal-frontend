@@ -53,8 +53,17 @@ const AvailableExams = () => {
     upcoming: 0
   });
 
-  const user = JSON.parse(localStorage.getItem('user'));
+  // Force fresh user data from localStorage on each render
+  const userData = localStorage.getItem('user');
+  const user = userData ? JSON.parse(userData) : null;
   const isAdmin = user?.role === 'admin';
+  
+  console.log("AvailableExams Admin Check:", { 
+    userData, 
+    userObj: user, 
+    role: user?.role, 
+    isAdmin 
+  });
 
   useEffect(() => {
     const fetchExams = async () => {
@@ -118,6 +127,13 @@ const AvailableExams = () => {
     };
 
     fetchExams();
+    
+    // Add console log to verify admin status
+    console.log("Admin status in AvailableExams:", { 
+      isAdmin, 
+      userRole: user?.role, 
+      user 
+    });
   }, [navigate]);
 
   const handleTabChange = (event, newValue) => {
@@ -129,7 +145,7 @@ const AvailableExams = () => {
   };
 
   const handleDeleteExam = async (examId) => {
-    if (!window.confirm('Are you sure you want to delete this exam?')) {
+    if (!window.confirm('Are you sure you want to delete this exam? This action cannot be undone.')) {
       return;
     }
     

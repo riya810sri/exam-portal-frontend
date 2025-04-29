@@ -16,9 +16,30 @@ import {
   Chip,
   TextField,
   InputAdornment,
-  Divider
+  Divider,
+  MenuItem,
+  Select,
+  FormControl,
+  InputLabel,
+  IconButton,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle
 } from '@mui/material';
-import { School, Timer, Search, ArrowForward, EventNote } from '@mui/icons-material';
+import { 
+  School, 
+  Timer, 
+  Search, 
+  ArrowForward, 
+  EventNote, 
+  Delete, 
+  Edit,
+  FilterList,
+  Visibility,
+  Add
+} from '@mui/icons-material';
 
 const AllExam = () => {
   const navigate = useNavigate();
@@ -26,59 +47,179 @@ const AllExam = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
+  const [examToDelete, setExamToDelete] = useState(null);
+
+  const user = JSON.parse(localStorage.getItem('user'));
+  const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
-    const fetchAllExams = async () => {
-      try {
-        setLoading(true);
-        const sessionId = localStorage.getItem('sessionId');
-        
-        if (!sessionId) {
-          setError('You need to be logged in to view available exams');
-          setLoading(false);
-          return;
-        }
-        
-        // Using the main exam endpoint to fetch all exams
-        const response = await apiRequest(
-          EndPOINTS.examFetch,
-          null,
-          {
-            headers: {
-              Authorization: sessionId
-            }
-          }
-        );
-        
-        console.log('Published exams response:', response);
-        
-        if (Array.isArray(response)) {
-          // Filter only published exams
-          const publishedExams = response.filter(exam => exam.status === 'PUBLISHED');
-          setExams(publishedExams);
-        } else if (response && Array.isArray(response.exams)) {
-          const publishedExams = response.exams.filter(exam => exam.status === 'PUBLISHED');
-          setExams(publishedExams);
-        } else {
-          setExams([]);
-        }
-      } catch (err) {
-        console.error('Error fetching published exams:', err);
-        setError('Failed to load exams. Please try again later.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    
     fetchAllExams();
-  }, []);
+  }, [statusFilter]);
 
-  const handleStartExam = (examId) => {
-    navigate(`/attend-exam/${examId}`);
+  const fetchAllExams = async () => {
+    try {
+      setLoading(true);
+      const sessionId = localStorage.getItem('sessionId');
+      
+      if (!sessionId) {
+        setError('You need to be logged in to view and manage exams');
+        setLoading(false);
+        return;
+      }
+      
+      const response = await apiRequest(
+        EndPOINTS.examFetch,
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      console.log('All exams response:', response);
+      
+      if (Array.isArray(response)) {
+        const filteredExams = statusFilter === 'ALL' 
+          ? response 
+          : response.filter(exam => exam.status === statusFilter);
+        setExams(filteredExams);
+      } else if (response && Array.isArray(response.exams)) {
+        const filteredExams = statusFilter === 'ALL' 
+          ? response.exams 
+          : response.exams.filter(exam => exam.status === statusFilter);
+        setExams(filteredExams);
+      } else {
+        setExams([]);
+      }
+    } catch (err) {
+      console.error('Error fetching exams:', err);
+      setError('Failed to load exams. Please try again later.');
+    } finally {
+      setLoading(false);
+    }
   };
-  
+
+  const handleDeleteConfirm = () => {
+    handleDeleteExam(examToDelete);
+    setOpenDeleteDialog(false);
+    setExamToDelete(null);
+  };
+
+  const handleDeleteExam = async (examId) => {
+    try {
+      setLoading(true);
+      const sessionId = localStorage.getItem('sessionId');
+      
+      const response = await apiRequest(
+        EndPOINTS.deleteExam(examId),
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      console.log('Delete exam response:', response);
+      
+      setExams(exams.filter(exam => exam._id !== examId));
+      
+      alert('Exam deleted successfully');
+    } catch (err) {
+      console.error('Error deleting exam:', err);
+      setError(`Failed to delete exam: ${err.message || 'Unknown error'}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEditExam = (examId) => {
+    navigate(`/exam/${examId}`);
+  };
+
+  const handleViewExam = (examId) => {
+    navigate(`/exam/${examId}`);
+  };
+
+  const handleAddQuestion = (examId) => {
+    navigate(`/exam/${examId}/add-question`);
+  };
+
+  const handleApproveExam = async (examId) => {
+    try {
+      setLoading(true);
+      const sessionId = localStorage.getItem('sessionId');
+      
+      const response = await apiRequest(
+        {
+          url: `${EndPOINTS.examFetch.url}/${examId}/approve`,
+          method: 'PATCH'
+        },
+        {},
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      console.log('Exam approval response:', response);
+      
+      setExams(exams.map(exam => 
+        exam._id === examId ? { ...exam, status: 'APPROVED' } : exam
+      ));
+      
+      alert('Exam approved successfully');
+    } catch (err) {
+      console.error('Error approving exam:', err);
+      setError(`Failed to approve exam: ${err.message || 'Unknown error'}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePublishExam = async (examId) => {
+    try {
+      setLoading(true);
+      const sessionId = localStorage.getItem('sessionId');
+      
+      const response = await apiRequest(
+        {
+          url: `${EndPOINTS.examFetch.url}/${examId}/publish`,
+          method: 'PATCH'
+        },
+        {},
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      console.log('Exam publish response:', response);
+      
+      setExams(exams.map(exam => 
+        exam._id === examId ? { ...exam, status: 'PUBLISHED' } : exam
+      ));
+      
+      alert('Exam published successfully');
+    } catch (err) {
+      console.error('Error publishing exam:', err);
+      setError(`Failed to publish exam: ${err.message || 'Unknown error'}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSearch = (event) => {
     setSearchTerm(event.target.value);
+  };
+  
+  const handleStatusFilterChange = (event) => {
+    setStatusFilter(event.target.value);
   };
   
   const getQuestionCount = (exam) => {
@@ -88,13 +229,26 @@ const AllExam = () => {
     return '?';
   };
   
-  // Filter exams based on search term
+  const getStatusChipColor = (status) => {
+    switch (status) {
+      case 'PUBLISHED': return 'success';
+      case 'APPROVED': return 'primary';
+      case 'PENDING': return 'warning';
+      case 'DRAFT': return 'default';
+      default: return 'default';
+    }
+  };
+
+  const handleCreateExam = () => {
+    navigate('/exam/create-exam');
+  };
+  
   const filteredExams = exams.filter(exam => 
-    exam.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    exam.description?.toLowerCase().includes(searchTerm.toLowerCase())
+    (exam.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    exam.description?.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  if (loading) {
+  if (loading && exams.length === 0) {
     return (
       <Container maxWidth="lg" sx={{ mt: 4, display: 'flex', justifyContent: 'center' }}>
         <CircularProgress size={60} />
@@ -104,32 +258,75 @@ const AllExam = () => {
 
   return (
     <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
-      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'start', sm: 'center' }, mb: 3, gap: 2 }}>
+      <Box sx={{ 
+        display: 'flex', 
+        flexDirection: { xs: 'column', md: 'row' }, 
+        justifyContent: 'space-between', 
+        alignItems: { xs: 'start', md: 'center' }, 
+        mb: 3, 
+        gap: 2 
+      }}>
         <Typography variant="h4" gutterBottom sx={{ mb: { sm: 0 } }}>
-          All Available Exams
+          {isAdmin ? "Manage All Exams" : "All Exams"}
         </Typography>
         
-        <TextField
-          placeholder="Search exams..."
-          variant="outlined"
-          size="small"
-          value={searchTerm}
-          onChange={handleSearch}
-          sx={{ width: { xs: '100%', sm: '300px' } }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <Search />
-              </InputAdornment>
-            ),
-          }}
-        />
+        <Box sx={{ 
+          display: 'flex', 
+          flexDirection: { xs: 'column', sm: 'row' },
+          alignItems: 'center',
+          gap: 2,
+          width: { xs: '100%', md: 'auto' }
+        }}>
+          <TextField
+            placeholder="Search exams..."
+            variant="outlined"
+            size="small"
+            value={searchTerm}
+            onChange={handleSearch}
+            sx={{ width: { xs: '100%', sm: '250px' } }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Search />
+                </InputAdornment>
+              ),
+            }}
+          />
+          
+          <FormControl size="small" sx={{ minWidth: 120 }}>
+            <InputLabel id="status-filter-label">Status</InputLabel>
+            <Select
+              labelId="status-filter-label"
+              id="status-filter"
+              value={statusFilter}
+              label="Status"
+              onChange={handleStatusFilterChange}
+              startAdornment={
+                <InputAdornment position="start">
+                  <FilterList fontSize="small" />
+                </InputAdornment>
+              }
+            >
+              <MenuItem value="ALL">All</MenuItem>
+              <MenuItem value="PUBLISHED">Published</MenuItem>
+              <MenuItem value="APPROVED">Approved</MenuItem>
+              <MenuItem value="PENDING">Pending</MenuItem>
+              <MenuItem value="DRAFT">Draft</MenuItem>
+            </Select>
+          </FormControl>
+        </Box>
       </Box>
       
       {error && (
         <Alert severity="error" sx={{ mb: 3 }}>
           {error}
         </Alert>
+      )}
+
+      {loading && exams.length > 0 && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', my: 2 }}>
+          <CircularProgress size={40} />
+        </Box>
       )}
       
       {exams.length > 0 ? (
@@ -151,9 +348,16 @@ const AllExam = () => {
                     }}
                   >
                     <CardContent sx={{ flexGrow: 1 }}>
-                      <Typography variant="h5" component="h2" gutterBottom>
-                        {exam.title}
-                      </Typography>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
+                        <Typography variant="h6" component="h2">
+                          {exam.title}
+                        </Typography>
+                        <Chip 
+                          label={exam.status || 'PENDING'} 
+                          color={getStatusChipColor(exam.status)} 
+                          size="small" 
+                        />
+                      </Box>
                       
                       <Typography variant="body2" color="text.secondary" sx={{ mb: 2, minHeight: '40px' }}>
                         {exam.description || 'No description available'}
@@ -175,27 +379,41 @@ const AllExam = () => {
                         </Typography>
                       </Box>
                       
-                      {exam.publishedAt && (
+                      {exam.createdAt && (
                         <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
                           <EventNote fontSize="small" color="action" sx={{ mr: 1 }} />
                           <Typography variant="body2">
-                            Published: {new Date(exam.publishedAt).toLocaleDateString()}
+                            Created: {new Date(exam.createdAt).toLocaleDateString()}
                           </Typography>
                         </Box>
                       )}
                     </CardContent>
                     
-                    <CardActions>
-                      <Button 
-                        size="small" 
-                        color="primary"
-                        onClick={() => handleStartExam(exam._id)}
-                        endIcon={<ArrowForward />}
-                        fullWidth
-                        variant="contained"
-                      >
-                        Start Exam
-                      </Button>
+                    <CardActions sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, p: 2, pt: 0 }}>
+                      {isAdmin && (
+                        <>
+                          <Button 
+                            size="small" 
+                            variant="contained"
+                            color="primary"
+                            onClick={() => handleEditExam(exam._id)}
+                          >
+                            Manage Exam
+                          </Button>
+                          
+                          <Button 
+                            size="small" 
+                            variant="contained"
+                            color="error"
+                            onClick={() => {
+                              setExamToDelete(exam._id);
+                              setOpenDeleteDialog(true);
+                            }}
+                          >
+                            Delete Exam
+                          </Button>
+                        </>
+                      )}
                     </CardActions>
                   </Card>
                 </Grid>
@@ -203,7 +421,7 @@ const AllExam = () => {
             </Grid>
           ) : (
             <Alert severity="info">
-              No exams match your search criteria. Try a different search term.
+              No exams match your search criteria. Try a different search term or filter.
             </Alert>
           )}
         </>
@@ -236,10 +454,29 @@ const AllExam = () => {
           </Typography>
           
           <Typography variant="body1" color="text.secondary" align="center" sx={{ mb: 3 }}>
-            There are currently no exams available. Please check back later.
+            There are currently no exams to manage.
           </Typography>
+          
         </Box>
       )}
+
+      <Dialog
+        open={openDeleteDialog}
+        onClose={() => setOpenDeleteDialog(false)}
+      >
+        <DialogTitle>Delete Exam</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Are you sure you want to delete this exam? This action cannot be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpenDeleteDialog(false)}>Cancel</Button>
+          <Button onClick={handleDeleteConfirm} color="error" autoFocus>
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 };
