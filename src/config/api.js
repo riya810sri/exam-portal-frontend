@@ -1,4 +1,4 @@
-export const apiRequest = async (endpoint, data = null, customOptions = {}) => {
+export const apiRequest = async (endpoint, data = null, headers = {}) => {
  
   const sessionId = localStorage.getItem("sessionId");
 
@@ -7,7 +7,7 @@ export const apiRequest = async (endpoint, data = null, customOptions = {}) => {
     headers: {
       "Content-Type": "application/json",
       ...(sessionId ? { Authorization: sessionId } : {}),
-      ...(customOptions.headers || {}),
+      ...headers,
     },
   };
   console.log("Final request headers:", options.headers);
@@ -22,7 +22,7 @@ export const apiRequest = async (endpoint, data = null, customOptions = {}) => {
     const response = await fetch(endpoint.url, options);
     console.log("Response status:", response.status);
     
-    // Special handling for exam result endpoint
+
     if (endpoint.url.includes('/result') && response.status !== 404) {
       try {
         const result = await response.json();
@@ -33,13 +33,8 @@ export const apiRequest = async (endpoint, data = null, customOptions = {}) => {
         return { message: "Exam result is being processed" };
       }
     }
-
-    // Special handling for my-exams endpoint
-    if (endpoint.url.includes('/my-exams') && response.status === 401) {
-      console.warn("Unauthorized access to my-exams endpoint, session may have expired");
-      return { message: "Session expired. Please log in again.", summary: {} };
-    }
     
+
     if (!response.ok) {
       try {
         const errorDetails = await response.json();
@@ -50,7 +45,7 @@ export const apiRequest = async (endpoint, data = null, customOptions = {}) => {
     }
     
     const result = await response.json();
-    console.log("RESULT from API ", result);
+    console.log("RESULT from API ",result);
     
     return result;
   } catch (error) {
