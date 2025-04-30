@@ -5,7 +5,11 @@
 
 # Testing
 /coverage
-
+.cursorignore
+.cursorconfig
+.cursorrules
+memory-bank
+memory-bank/*
 # Production
 /build
 /dist

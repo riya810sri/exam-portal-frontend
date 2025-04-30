@@ -34,6 +34,7 @@ import PendingExams from './pages/PendingExams.jsx'
 import ApprovedExams from './pages/ApprovedExams.jsx'
 import ExamStartPage from './pages/ExamStartPage.jsx'
 import ExamsList from './pages/ExamsList.jsx'
+import { SnackbarProvider } from 'notistack'
 
 // Routes that should not display header and footer
 const noHeaderFooterRoutes = ['/attend-exam'];
@@ -257,11 +258,13 @@ useEffect(() => {
 
 function App() {
   return (
-    <Router>
-      <LocalizationProvider dateAdapter={AdapterDateFns}>
-        <AppContent />
-      </LocalizationProvider>
-    </Router>
+    <SnackbarProvider maxSnack={3}>
+      <Router>
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+          <AppContent />
+        </LocalizationProvider>
+      </Router>
+    </SnackbarProvider>
   )
 }
 

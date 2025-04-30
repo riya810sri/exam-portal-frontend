@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import axios from 'axios';
 import examAttendanceApi from '../api/examAttendanceApi';
+import withExamSecurity from '../components/withExamSecurity';
+import { useSnackbar } from 'notistack';
 
 import {
   Container,
@@ -36,10 +37,11 @@ import {
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
 
-const AttendExam = () => {
+const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivateSecurityMode }) => {
   const { examId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const { enqueueSnackbar } = useSnackbar();
   
   // Check if this is a new attempt by reading the URL query parameter
   const queryParams = new URLSearchParams(location.search);
@@ -52,39 +54,51 @@ const AttendExam = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
   const [timeRemaining, setTimeRemaining] = useState(0);
-  const [examResult, setExamResult] = useState(null);
   const [maxAttemptsReached, setMaxAttemptsReached] = useState(false);
   const [attemptHistory, setAttemptHistory] = useState([]);
+  const [examResult, setExamResult] = useState(null);
+  
+  // Get user info and determine admin status
+  const user = JSON.parse(localStorage.getItem("user"));
+  const isAdmin = securityIsAdmin ?? user?.role === "admin";
+  
+  // Activate security mode when exam starts
+  useEffect(() => {
+    if (!isAdmin && examId && !maxAttemptsReached && !examResult) {
+      activateSecurityMode();
+    }
+    return () => {
+      if (!isAdmin) {
+        deactivateSecurityMode();
+      }
+    };
+  }, [isAdmin, examId, maxAttemptsReached, examResult, activateSecurityMode, deactivateSecurityMode]);
   
   // Fetch exam data
   const fetchExamData = useCallback(async () => {
     try {
       setLoading(true);
-      const examId = params.examId;
       
       // Use examAttendanceApi for consistent error handling
       const response = await examAttendanceApi.getExamDetails(examId);
       
       if (response.data) {
-        setExam(response.data);
-        await fetchQuestion(response.data);
+        setExamStatus(response.data);
+        await fetchQuestion(currentPage);
       }
-      setLoading(false);
     } catch (error) {
-      setLoading(false);
+      console.error('Error fetching exam data:', error);
       
       // Enhanced error handling for maximum attempts
       if (error.response?.data?.maxAttemptsReached || 
           (error.response?.data?.message && error.response.data.message.toLowerCase().includes('maximum attempts')) ||
           (error.message && error.message.toLowerCase().includes('maximum attempts'))) {
-        console.log('Maximum attempts reached');
         setMaxAttemptsReached(true);
         
         // Try to fetch attempt history when max attempts reached
         try {
-          const historyResponse = await examAttendanceApi.getAttemptHistory(params.examId);
+          const historyResponse = await examAttendanceApi.getAttemptHistory(examId);
           if (historyResponse.data) {
             setAttemptHistory(historyResponse.data);
           }
@@ -93,11 +107,18 @@ const AttendExam = () => {
         }
       } else {
         // For other errors
-        toast.error(error.response?.data?.message || 'Failed to fetch exam details');
-        console.error('Error fetching exam data:', error);
+        enqueueSnackbar(error.response?.data?.message || 'Failed to fetch exam details', {
+          variant: 'error',
+          anchorOrigin: {
+            vertical: 'top',
+            horizontal: 'center',
+          }
+        });
       }
+    } finally {
+      setLoading(false);
     }
-  }, [params.examId, fetchQuestion]);
+  }, [examId, currentPage, enqueueSnackbar]);
   
   // Fetch exam data and check for max attempts on component mount
   useEffect(() => {
@@ -129,7 +150,10 @@ const AttendExam = () => {
       const sessionId = localStorage.getItem('examSessionId');
       
       if (!sessionId) {
-        setError('Session expired. Please login again to continue.');
+        enqueueSnackbar('Session expired. Please login again to continue.', {
+          variant: 'error',
+          anchorOrigin: { vertical: 'top', horizontal: 'center' }
+        });
         setLoading(false);
         return;
       }
@@ -165,7 +189,10 @@ const AttendExam = () => {
           setTimeRemaining(response.data.remainingTime);
         }
       } else {
-        setError('Failed to load question');
+        enqueueSnackbar('Failed to load question', {
+          variant: 'error',
+          anchorOrigin: { vertical: 'top', horizontal: 'center' }
+        });
       }
     } catch (error) {
       console.error('Error fetching question:', error);
@@ -186,7 +213,10 @@ const AttendExam = () => {
         }
       }
       
-      setError('An error occurred while loading the question');
+      enqueueSnackbar('An error occurred while loading the question', {
+        variant: 'error',
+        anchorOrigin: { vertical: 'top', horizontal: 'center' }
+      });
     } finally {
       setLoading(false);
     }
@@ -200,7 +230,10 @@ const AttendExam = () => {
   // Submit answer and navigate to next question
   const handleAnswerSubmit = async () => {
     if (!selectedAnswer) {
-      setError('Please select an answer before proceeding.');
+      enqueueSnackbar('Please select an answer before proceeding.', {
+        variant: 'warning',
+        anchorOrigin: { vertical: 'top', horizontal: 'center' }
+      });
       return;
     }
     
@@ -211,7 +244,10 @@ const AttendExam = () => {
       const sessionId = localStorage.getItem('sessionId');
       
       if (!sessionId) {
-        setError('You must be logged in to submit answers');
+        enqueueSnackbar('You must be logged in to submit answers', {
+          variant: 'error',
+          anchorOrigin: { vertical: 'top', horizontal: 'center' }
+        });
         setSubmitting(false);
         return;
       }
@@ -239,16 +275,16 @@ const AttendExam = () => {
       
       console.log('Answer submission response:', response);
       
-      // Clear any error
-      setError('');
-      
       // Navigate to next question
       if (currentPage < examStatus.totalPages) {
         fetchQuestion(currentPage + 1);
       }
     } catch (err) {
       console.error('Error submitting answer:', err);
-      setError('Failed to submit answer. Please try again.');
+      enqueueSnackbar('Failed to submit answer. Please try again.', {
+        variant: 'error',
+        anchorOrigin: { vertical: 'top', horizontal: 'center' }
+      });
     } finally {
       setSubmitting(false);
     }
@@ -457,11 +493,27 @@ const AttendExam = () => {
     if (!currentQuestion) return null;
 
     return (
-      <Container maxWidth="md" sx={{ mt: 2, mb: 4 }}>
-        <Paper elevation={3} sx={{ p: { xs: 2, md: 4 } }}>
+      <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
+        <Paper 
+          elevation={3} 
+          sx={{ 
+            p: { xs: 2, md: 4 },
+            borderRadius: 2,
+            background: 'linear-gradient(to right bottom, #ffffff, #fafafa)',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+          }}
+        >
           {/* Exam header */}
-          <Box sx={{ mb: 3 }}>
-            <Typography variant="h5" gutterBottom>
+          <Box sx={{ mb: 4 }}>
+            <Typography 
+              variant="h4" 
+              gutterBottom
+              sx={{ 
+                fontWeight: 600,
+                color: '#1a237e',
+                mb: 3
+              }}
+            >
               {examStatus?.title || 'Exam'}
             </Typography>
 
@@ -471,40 +523,101 @@ const AttendExam = () => {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
-                mb: 2
+                mb: 3,
+                gap: 2
               }}
             >
-              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center' }}>
-                <AccessTime fontSize="small" sx={{ mr: 0.5 }} />
-                Time Remaining: {formatTime(timeRemaining)}
-              </Typography>
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  bgcolor: '#f3f4f6',
+                  p: 1.5,
+                  borderRadius: 2,
+                  border: '1px solid #e0e0e0'
+                }}
+              >
+                <AccessTime sx={{ color: '#5c6bc0', mr: 1 }} />
+                <Typography 
+                  variant="h6" 
+                  sx={{ 
+                    color: '#1a237e',
+                    fontWeight: 500,
+                    fontSize: '1.1rem'
+                  }}
+                >
+                  Time Remaining: {formatTime(timeRemaining)}
+                </Typography>
+              </Box>
 
               <Chip
                 label={`Question ${currentPage} of ${examStatus?.totalPages || 0}`}
-                variant="outlined"
-                size="small"
+                sx={{
+                  bgcolor: '#1a237e',
+                  color: 'white',
+                  fontSize: '1rem',
+                  py: 2,
+                  px: 1,
+                  '& .MuiChip-label': {
+                    px: 2
+                  }
+                }}
               />
             </Box>
 
             <LinearProgress
               variant="determinate"
               value={calculateProgress()}
-              sx={{ height: 10, borderRadius: 5 }}
+              sx={{
+                height: 12,
+                borderRadius: 6,
+                bgcolor: '#e3f2fd',
+                '& .MuiLinearProgress-bar': {
+                  bgcolor: '#1a237e',
+                  borderRadius: 6
+                }
+              }}
             />
           </Box>
 
           {/* Question */}
-          <Box sx={{ mb: 4 }}>
-            <Card variant="outlined" sx={{ mb: 3 }}>
-              <CardContent>
-                <Typography variant="h6" gutterBottom>
+          <Box sx={{ mb: 5 }}>
+            <Card 
+              variant="outlined" 
+              sx={{ 
+                mb: 4,
+                borderRadius: 2,
+                border: '1px solid #e0e0e0',
+                boxShadow: '0 2px 12px rgba(0,0,0,0.05)',
+                bgcolor: '#f8f9fa'
+              }}
+            >
+              <CardContent sx={{ p: 3 }}>
+                <Typography 
+                  variant="h5" 
+                  sx={{
+                    color: '#1a237e',
+                    fontWeight: 500,
+                    lineHeight: 1.5
+                  }}
+                >
                   Question {currentPage}: {currentQuestion.text}
                 </Typography>
               </CardContent>
             </Card>
 
             <FormControl component="fieldset" sx={{ width: '100%' }}>
-              <FormLabel component="legend">Select your answer:</FormLabel>
+              <FormLabel 
+                component="legend"
+                sx={{
+                  color: '#1a237e',
+                  fontSize: '1.1rem',
+                  fontWeight: 500,
+                  mb: 2
+                }}
+              >
+                Select your answer:
+              </FormLabel>
               <RadioGroup
                 name="answer-options"
                 value={selectedAnswer}
@@ -516,15 +629,28 @@ const AttendExam = () => {
                     <FormControlLabel
                       key={index}
                       value={option}
-                      control={<Radio />}
+                      control={
+                        <Radio 
+                          sx={{
+                            '&.Mui-checked': {
+                              color: '#1a237e'
+                            }
+                          }}
+                        />
+                      }
                       label={option}
                       sx={{
-                        mb: 1,
-                        p: 1,
-                        border: '1px solid #eee',
-                        borderRadius: 1,
+                        mb: 2,
+                        p: 2,
+                        width: '100%',
+                        borderRadius: 2,
+                        border: '1px solid #e0e0e0',
+                        transition: 'all 0.2s ease',
+                        bgcolor: selectedAnswer === option ? '#e8eaf6' : '#ffffff',
                         '&:hover': {
-                          backgroundColor: 'rgba(0, 0, 0, 0.04)'
+                          bgcolor: '#f5f5f5',
+                          transform: 'translateY(-2px)',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
                         }
                       }}
                     />
@@ -534,12 +660,30 @@ const AttendExam = () => {
           </Box>
 
           {/* Navigation buttons */}
-          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+          <Box 
+            sx={{ 
+              display: 'flex', 
+              justifyContent: 'space-between',
+              gap: 2,
+              mt: 4
+            }}
+          >
             <Button
               variant="outlined"
               onClick={handlePrevQuestion}
               startIcon={<ArrowBack />}
               disabled={currentPage === 1 || submitting}
+              sx={{
+                borderRadius: 2,
+                px: 4,
+                py: 1.5,
+                borderColor: '#1a237e',
+                color: '#1a237e',
+                '&:hover': {
+                  borderColor: '#1a237e',
+                  bgcolor: '#e8eaf6'
+                }
+              }}
             >
               Previous
             </Button>
@@ -547,20 +691,39 @@ const AttendExam = () => {
             {currentPage < (examStatus?.totalPages || 0) ? (
               <Button
                 variant="contained"
-                color="primary"
                 onClick={handleAnswerSubmit}
                 endIcon={<ArrowForward />}
                 disabled={!selectedAnswer || submitting}
+                sx={{
+                  borderRadius: 2,
+                  px: 4,
+                  py: 1.5,
+                  bgcolor: '#1a237e',
+                  '&:hover': {
+                    bgcolor: '#283593'
+                  },
+                  '&.Mui-disabled': {
+                    bgcolor: '#e0e0e0'
+                  }
+                }}
               >
-                {submitting ? 'Saving...' : 'Submit Question'}
+                {submitting ? 'Saving...' : 'Submit Answer'}
               </Button>
             ) : (
               <Button
                 variant="contained"
-                color="success"
                 onClick={handleCompleteExam}
                 endIcon={<Done />}
                 disabled={submitting}
+                sx={{
+                  borderRadius: 2,
+                  px: 4,
+                  py: 1.5,
+                  bgcolor: '#2e7d32',
+                  '&:hover': {
+                    bgcolor: '#1b5e20'
+                  }
+                }}
               >
                 {submitting ? 'Submitting...' : 'Complete Exam'}
               </Button>
@@ -573,18 +736,46 @@ const AttendExam = () => {
 
   if (loading && !currentQuestion && !examResult && !maxAttemptsReached) {
     return (
-      <Container sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80vh' }}>
-        <CircularProgress size={60} />
+      <Container 
+        sx={{ 
+          display: 'flex', 
+          justifyContent: 'center', 
+          alignItems: 'center', 
+          height: '80vh',
+          flexDirection: 'column',
+          gap: 3
+        }}
+      >
+        <CircularProgress 
+          size={60} 
+          sx={{ 
+            color: '#1a237e'
+          }} 
+        />
+        <Typography 
+          variant="h6" 
+          sx={{ 
+            color: '#1a237e',
+            fontWeight: 500
+          }}
+        >
+          Loading Exam...
+        </Typography>
       </Container>
     );
   }
   
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: '#f5f5f5', py: 4 }}>
+    <Box sx={{ 
+      minHeight: '100vh', 
+      bgcolor: '#f8fafc',
+      py: 4,
+      backgroundImage: 'linear-gradient(to bottom right, #e8eaf6 0%, #f8fafc 100%)'
+    }}>
       {maxAttemptsReached ? renderMaxAttemptsReachedView() :
         examStatus?.completed ? renderResultView() : renderExamInterface()}
     </Box>
   );
 };
 
-export default AttendExam;
+export default withExamSecurity(AttendExam);

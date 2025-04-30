@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import axios from "axios";
 import { apiRequest } from '../config/api'
 import { EndPOINTS } from '../config/endpoints'
+import withExamSecurity from '../components/withExamSecurity';
+import { styled } from '@mui/material/styles';
 
 // MUI components for better UI
 import {
@@ -18,7 +19,74 @@ import {
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
 
-const QuestionList = () => {
+// Custom styled components
+const ExamCard = styled(Card)(({ theme }) => ({
+  height: '100%',
+  display: 'flex',
+  flexDirection: 'column',
+  background: '#ffffff',
+  boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
+  borderRadius: theme.spacing(2),
+  overflow: 'hidden'
+}));
+
+const ExamHeader = styled(Box)(({ theme }) => ({
+  background: 'linear-gradient(135deg, #1a237e 0%, #3949ab 100%)',
+  padding: theme.spacing(2),
+  color: '#fff',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  position: 'relative',
+  '&::after': {
+    content: '""',
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: '4px',
+    background: 'linear-gradient(90deg, rgba(255,255,255,0.2) -10%, rgba(255,255,255,0) 50%, rgba(255,255,255,0.2) 110%)'
+  }
+}));
+
+const QuestionPaper = styled(Paper)(({ theme }) => ({
+  padding: theme.spacing(3),
+  background: '#ffffff',
+  borderRadius: theme.spacing(2),
+  border: '1px solid rgba(0,0,0,0.08)',
+  height: '100%',
+  display: 'flex',
+  flexDirection: 'column',
+  transition: 'transform 0.2s ease',
+  '&:hover': {
+    transform: 'translateY(-2px)'
+  }
+}));
+
+const OptionButton = styled(Paper)(({ theme, selected }) => ({
+  padding: theme.spacing(1.5, 2),
+  marginBottom: theme.spacing(1.5),
+  borderRadius: theme.spacing(1.5),
+  cursor: 'pointer',
+  border: '1px solid',
+  borderColor: selected ? theme.palette.primary.main : 'rgba(0,0,0,0.08)',
+  background: selected ? 'rgba(25,118,210,0.04)' : '#ffffff',
+  transition: 'all 0.2s ease',
+  '&:hover': {
+    borderColor: theme.palette.primary.main,
+    background: 'rgba(25,118,210,0.02)',
+    transform: 'translateY(-1px)',
+    boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
+  }
+}));
+
+const NavigationButton = styled(Button)(({ theme }) => ({
+  minWidth: '120px',
+  borderRadius: theme.spacing(1.5),
+  padding: theme.spacing(1, 3),
+}));
+
+const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivateSecurityMode }) => {
   const { examId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -30,7 +98,7 @@ const QuestionList = () => {
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [userAnswers, setUserAnswers] = useState({});
-  const [submittedAnswers, setSubmittedAnswers] = useState({}); // Track submitted answers
+  const [submittedAnswers, setSubmittedAnswers] = useState({});
   const [currentIndex, setCurrentIndex] = useState(0);
   const [examCompleted, setExamCompleted] = useState(false);
   const [results, setResults] = useState(null);
@@ -39,10 +107,11 @@ const QuestionList = () => {
 
   // Pagination state for admin view
   const [page, setPage] = useState(1);
-  const [questionsPerPage] = useState(2); // Show 2 questions per page in admin view
+  const [questionsPerPage] = useState(2);
 
   const user = JSON.parse(localStorage.getItem("user"));
-  const isAdmin = user?.role === "admin";
+  // Use isAdmin from security wrapper if provided, otherwise fallback to user role
+  const isAdmin = securityIsAdmin ?? user?.role === "admin";
 
   // Calculate pagination values for admin view
   const indexOfLastQuestion = page * questionsPerPage;
@@ -54,6 +123,18 @@ const QuestionList = () => {
   const handlePageChange = (event, value) => {
     setPage(value);
   };
+
+  // Activate security mode when exam starts for non-admin users
+  useEffect(() => {
+    if (!isAdmin && examId && !examCompleted) {
+      activateSecurityMode();
+    }
+    return () => {
+      if (!isAdmin) {
+        deactivateSecurityMode();
+      }
+    };
+  }, [isAdmin, examId, examCompleted, activateSecurityMode, deactivateSecurityMode]);
 
   const startExamSession = useCallback(async () => {
     try {
@@ -724,6 +805,51 @@ const QuestionList = () => {
     );
   };
 
+  const violationRef = useRef(0);
+  const MAX_VIOLATIONS = 3;
+
+  // Add security violation handler
+  const handleSecurityViolation = useCallback(() => {
+    violationRef.current += 1;
+    if (violationRef.current > MAX_VIOLATIONS) {
+      // Auto submit exam immediately after exceeding max violations
+      handleSubmit();
+      alert("Due to excessive security violations, your exam has been automatically submitted.");
+    } else if (violationRef.current === MAX_VIOLATIONS) {
+      alert("Final warning! Next violation will result in automatic exam submission.");
+    } else {
+      alert(`Security violation detected! Warning ${violationRef.current}/${MAX_VIOLATIONS}`);
+    }
+  }, [handleSubmit]);
+
+  // Add security violation listener
+  useEffect(() => {
+    if (!isAdmin && !examCompleted) {
+      const handleCopy = (e) => {
+        e.preventDefault();
+        handleSecurityViolation();
+      };
+
+      const handleFullscreenChange = () => {
+        if (!document.fullscreenElement) {
+          handleSecurityViolation();
+        }
+      };
+
+      document.addEventListener('copy', handleCopy);
+      document.addEventListener('paste', handleCopy);
+      document.addEventListener('cut', handleCopy);
+      document.addEventListener('fullscreenchange', handleFullscreenChange);
+
+      return () => {
+        document.removeEventListener('copy', handleCopy);
+        document.removeEventListener('paste', handleCopy);
+        document.removeEventListener('cut', handleCopy);
+        document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      };
+    }
+  }, [isAdmin, examCompleted, handleSecurityViolation]);
+
   if (loading && !questions.length) {
     return (
       <Container maxWidth="md" sx={{ mt: 4 }}>
@@ -736,65 +862,93 @@ const QuestionList = () => {
   }
 
   return (
-    <Container maxWidth="md" sx={{ mt: 3, mb: 5 }}>
-      <Card sx={{
-        borderRadius: 2,
-        overflow: 'hidden',
-        boxShadow: '0 10px 30px rgba(0,0,0,0.1)',
-        maxWidth: '800px',
-        margin: '0 auto'
-      }}>
-        <Box sx={{
-          bgcolor: 'primary.main',
-          color: 'white',
-          p: 2,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center'
-        }}>
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <Typography variant="h5" fontWeight="medium">
+    <Container maxWidth="lg" sx={{ 
+      minHeight: 'calc(100vh - 16px)',
+      py: 2,
+      display: 'flex',
+      flexDirection: 'column'
+    }}>
+      <ExamCard>
+        <ExamHeader>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Typography variant="h6" sx={{ fontWeight: 600, letterSpacing: 0.5 }}>
               {examTitle || "Exam Questions"}
             </Typography>
             {isNewAttempt && (
               <Chip 
-                label="Second Attempt" 
-                size="small" 
-                color="secondary"
-                sx={{ ml: 1, fontWeight: 'bold' }}
+                label="Second Attempt"
+                size="small"
+                sx={{ 
+                  bgcolor: 'rgba(255,255,255,0.15)',
+                  color: 'white',
+                  height: '24px',
+                  fontWeight: 500
+                }}
               />
             )}
           </Box>
 
           {!isAdmin && !examCompleted && timeLeft !== null && (
-            <Box sx={{ display: 'flex', alignItems: 'center' }}>
-              <Timer sx={{ mr: 1 }} />
-              <Typography variant="h6" fontWeight="bold">
-                Time Left: {formatTime(timeLeft)}
+            <Box sx={{ 
+              display: 'flex', 
+              alignItems: 'center',
+              gap: 1,
+              bgcolor: 'rgba(255,255,255,0.1)',
+              py: 0.75,
+              px: 2,
+              borderRadius: 2
+            }}>
+              <Timer sx={{ fontSize: 20 }} />
+              <Typography variant="subtitle1" fontWeight="600">
+                {formatTime(timeLeft)}
               </Typography>
             </Box>
           )}
-        </Box>
+        </ExamHeader>
 
-        <CardContent sx={{ p: 0 }}>
+        <Box sx={{ 
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden'
+        }}>
           {isAdmin ? (
             <Box sx={{ p: 3 }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                <Typography variant="h6">Question Management</Typography>
+              <Box sx={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center', 
+                mb: 3 
+              }}>
+                <Typography variant="h6" sx={{ color: '#1a237e', fontWeight: 600 }}>
+                  Question Management
+                </Typography>
                 <Button
                   variant="contained"
-                  color="primary"
                   onClick={handleAddQuestion}
                   startIcon={<Add />}
+                  sx={{
+                    background: 'linear-gradient(45deg, #1a237e, #3949ab)',
+                    boxShadow: '0 4px 12px rgba(26,35,126,0.2)',
+                    '&:hover': {
+                      background: 'linear-gradient(45deg, #3949ab, #1a237e)'
+                    }
+                  }}
                 >
                   Add New Question
                 </Button>
               </Box>
 
               {questions.length === 0 ? (
-                <Paper sx={{ p: 4, textAlign: 'center', bgcolor: '#f5f5f5' }}>
-                  <Help sx={{ fontSize: 60, color: 'text.secondary', mb: 2 }} />
-                  <Typography variant="h6" color="text.secondary">
+                <Paper sx={{ 
+                  p: 4, 
+                  textAlign: 'center', 
+                  bgcolor: '#f8fafc',
+                  borderRadius: 3,
+                  border: '1px dashed #1a237e'
+                }}>
+                  <Help sx={{ fontSize: 60, color: '#1a237e', opacity: 0.5, mb: 2 }} />
+                  <Typography variant="h6" sx={{ color: '#1a237e', fontWeight: 600 }}>
                     No Questions Added Yet
                   </Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -803,11 +957,19 @@ const QuestionList = () => {
                 </Paper>
               ) : (
                 <Box>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                    <Typography variant="body2">
+                  <Box sx={{ 
+                    display: 'flex', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center', 
+                    mb: 2,
+                    p: 2,
+                    bgcolor: '#f8fafc',
+                    borderRadius: 2
+                  }}>
+                    <Typography variant="body2" sx={{ color: '#1a237e', fontWeight: 500 }}>
                       Total Questions: {questions.length}
                     </Typography>
-                    <Typography variant="body2">
+                    <Typography variant="body2" sx={{ color: '#1a237e', fontWeight: 500 }}>
                       Showing {indexOfFirstQuestion + 1}-{Math.min(indexOfLastQuestion, questions.length)} of {questions.length}
                     </Typography>
                   </Box>
@@ -815,32 +977,60 @@ const QuestionList = () => {
                   {currentQuestions.map((q, index) => (
                     <Paper
                       key={q._id}
-                      elevation={2}
+                      elevation={0}
                       sx={{
                         mb: 3,
                         p: 3,
-                        borderLeft: '4px solid #3f51b5',
-                        transition: 'transform 0.2s',
+                        borderRadius: 3,
+                        border: '1px solid #e0e0e0',
+                        borderLeft: '4px solid #1a237e',
+                        transition: 'all 0.3s ease',
                         '&:hover': {
                           transform: 'translateY(-3px)',
-                          boxShadow: '0 6px 12px rgba(0,0,0,0.1)'
+                          boxShadow: '0 8px 24px rgba(0,0,0,0.1)'
                         }
                       }}
                     >
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                        <Typography variant="h6">
+                      <Box sx={{ 
+                        display: 'flex', 
+                        justifyContent: 'space-between', 
+                        alignItems: 'flex-start', 
+                        mb: 2 
+                      }}>
+                        <Typography 
+                          variant="h6" 
+                          sx={{ 
+                            color: '#1a237e',
+                            fontWeight: 600,
+                            flex: 1
+                          }}
+                        >
                           Q{indexOfFirstQuestion + index + 1}: {q.questionText || q.text}
                         </Typography>
                         <Chip
                           label={q.type}
                           color={q.type === "MCQ" ? "primary" : "secondary"}
                           size="small"
+                          sx={{
+                            fontWeight: 600,
+                            ml: 2,
+                            background: q.type === "MCQ" 
+                              ? 'linear-gradient(45deg, #1a237e, #3949ab)'
+                              : 'linear-gradient(45deg, #c2185b, #e91e63)'
+                          }}
                         />
                       </Box>
 
                       {q.type === "MCQ" ? (
                         <Box sx={{ ml: 2 }}>
-                          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+                          <Typography 
+                            variant="subtitle2" 
+                            sx={{ 
+                              mb: 1,
+                              color: '#1a237e',
+                              fontWeight: 500
+                            }}
+                          >
                             Options:
                           </Typography>
                           {q.options.map((opt, idx) => (
@@ -850,9 +1040,16 @@ const QuestionList = () => {
                                 display: 'flex',
                                 alignItems: 'center',
                                 mb: 1,
-                                p: 1,
-                                borderRadius: 1,
-                                bgcolor: opt === q.correctAnswer ? 'rgba(76, 175, 80, 0.1)' : 'transparent'
+                                p: 1.5,
+                                borderRadius: 2,
+                                bgcolor: opt === q.correctAnswer 
+                                  ? 'rgba(76, 175, 80, 0.1)' 
+                                  : 'rgba(0, 0, 0, 0.02)',
+                                border: '1px solid',
+                                borderColor: opt === q.correctAnswer 
+                                  ? '#4caf50'
+                                  : 'transparent',
+                                transition: 'all 0.2s ease'
                               }}
                             >
                               <Radio
@@ -861,13 +1058,17 @@ const QuestionList = () => {
                                 color="success"
                                 disabled
                               />
-                              <Typography>{opt}</Typography>
+                              <Typography sx={{ flex: 1 }}>{opt}</Typography>
                               {opt === q.correctAnswer && (
                                 <Chip
                                   label="Correct"
                                   color="success"
                                   size="small"
-                                  sx={{ ml: 1 }}
+                                  sx={{ 
+                                    ml: 1,
+                                    fontWeight: 600,
+                                    background: 'linear-gradient(45deg, #2e7d32, #4caf50)'
+                                  }}
                                 />
                               )}
                             </Box>
@@ -875,7 +1076,14 @@ const QuestionList = () => {
                         </Box>
                       ) : (
                         <Box sx={{ ml: 2 }}>
-                          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+                          <Typography 
+                            variant="subtitle2" 
+                            sx={{ 
+                              mb: 1,
+                              color: '#1a237e',
+                              fontWeight: 500
+                            }}
+                          >
                             Correct Answer:
                           </Typography>
                           <TextField
@@ -884,7 +1092,12 @@ const QuestionList = () => {
                             variant="outlined"
                             size="small"
                             disabled
-                            sx={{ bgcolor: 'rgba(76, 175, 80, 0.1)' }}
+                            sx={{ 
+                              bgcolor: 'rgba(76, 175, 80, 0.1)',
+                              '& .MuiOutlinedInput-root': {
+                                borderColor: '#4caf50'
+                              }
+                            }}
                           />
                         </Box>
                       )}
@@ -895,7 +1108,14 @@ const QuestionList = () => {
                             onClick={() => handleDelete(q._id)}
                             color="error"
                             size="small"
-                            sx={{ border: '1px solid', borderColor: 'error.light' }}
+                            sx={{ 
+                              border: '1px solid',
+                              borderColor: 'error.light',
+                              '&:hover': {
+                                bgcolor: 'error.light',
+                                color: 'white'
+                              }
+                            }}
                           >
                             <Delete fontSize="small" />
                           </IconButton>
@@ -909,22 +1129,27 @@ const QuestionList = () => {
                       display: 'flex',
                       justifyContent: 'center',
                       alignItems: 'center',
-                      mt: 3,
+                      mt: 4,
                       gap: 2
                     }}>
-                      {/* Previous page button */}
                       <Button
                         variant="outlined"
-                        color="primary"
                         disabled={page === 1}
                         onClick={() => setPage(prev => Math.max(prev - 1, 1))}
                         startIcon={<ArrowBack />}
                         size="small"
+                        sx={{
+                          borderColor: '#1a237e',
+                          color: '#1a237e',
+                          '&:hover': {
+                            borderColor: '#3949ab',
+                            bgcolor: 'rgba(26,35,126,0.05)'
+                          }
+                        }}
                       >
                         Previous
                       </Button>
 
-                      {/* Pagination component */}
                       <Pagination
                         count={totalPages}
                         page={page}
@@ -935,19 +1160,30 @@ const QuestionList = () => {
                         showLastButton
                         sx={{
                           '& .MuiPaginationItem-root': {
-                            fontWeight: 'bold'
+                            fontWeight: 600,
+                            color: '#1a237e'
+                          },
+                          '& .Mui-selected': {
+                            bgcolor: '#1a237e !important',
+                            color: 'white !important'
                           }
                         }}
                       />
 
-                      {/* Next page button */}
                       <Button
                         variant="outlined"
-                        color="primary"
                         disabled={page === totalPages}
                         onClick={() => setPage(prev => Math.min(prev + 1, totalPages))}
                         endIcon={<ArrowForward />}
                         size="small"
+                        sx={{
+                          borderColor: '#1a237e',
+                          color: '#1a237e',
+                          '&:hover': {
+                            borderColor: '#3949ab',
+                            bgcolor: 'rgba(26,35,126,0.05)'
+                          }
+                        }}
                       >
                         Next
                       </Button>
@@ -963,170 +1199,246 @@ const QuestionList = () => {
                   {renderResultScreen()}
                 </Box>
               ) : questions.length > 0 ? (
-                <Box>
+                <Box sx={{ 
+                  display: 'flex',
+                  flexDirection: 'column',
+                  height: '100%'
+                }}>
                   <LinearProgress
                     variant="determinate"
                     value={(currentIndex / questions.length) * 100}
-                    sx={{ height: 6 }}
+                    sx={{ 
+                      height: 3,
+                      bgcolor: 'rgba(25,118,210,0.08)',
+                      '& .MuiLinearProgress-bar': {
+                        background: 'linear-gradient(90deg, #1976d2, #42a5f5)'
+                      }
+                    }}
                   />
 
-                  <Box sx={{ px: 3, pt: 3, pb: 1 }}>
+                  <Box sx={{ 
+                    px: 3,
+                    py: 2,
+                    borderBottom: '1px solid rgba(0,0,0,0.08)',
+                    bgcolor: '#f8fafc'
+                  }}>
                     <Grid container spacing={2} alignItems="center">
-                      <Grid item xs={8}>
-                        <Typography variant="body2" fontWeight="medium" color="text.secondary">
-                          Question {currentIndex + 1} of {questions.length}
-                        </Typography>
+                      <Grid item xs={12} sm={8}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1976d2' }}>
+                            Question {currentIndex + 1} of {questions.length}
+                          </Typography>
+                          <Chip
+                            label={`${Object.keys(userAnswers).length}/${questions.length} Answered`}
+                            size="small"
+                            color="primary"
+                            sx={{ height: '24px' }}
+                          />
+                        </Box>
                       </Grid>
-                      <Grid item xs={4} textAlign="right">
-                        <Chip
-                          label={`${Object.keys(userAnswers).length}/${questions.length} Answered`}
-                          color="primary"
-                          size="small"
-                          variant="outlined"
-                        />
+                      <Grid item xs={12} sm={4} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <Box sx={{ 
+                          display: 'flex',
+                          gap: 1,
+                          '& .MuiChip-root': {
+                            minWidth: '40px',
+                            height: '32px',
+                            borderRadius: '8px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            '&:hover': {
+                              transform: 'translateY(-1px)'
+                            }
+                          }
+                        }}>
+                          {questions.map((_, idx) => (
+                            <Chip
+                              key={idx}
+                              label={idx + 1}
+                              color={userAnswers[questions[idx]._id] ? "primary" : "default"}
+                              variant={currentIndex === idx ? "filled" : "outlined"}
+                              onClick={() => setCurrentIndex(idx)}
+                            />
+                          ))}
+                        </Box>
                       </Grid>
                     </Grid>
                   </Box>
 
-                  <Box sx={{ px: 3, mb: 2, overflowX: 'auto' }}>
-                    <Stepper
-                      activeStep={currentIndex}
-                      alternativeLabel
-                      nonLinear
-                      sx={{
-                        minWidth: questions.length > 5 ? questions.length * 100 : '100%'
-                      }}
-                    >
-                      {questions.map((q, index) => (
-                        <Step key={q._id} completed={!!userAnswers[q._id]}>
-                          <StepLabel
-                            StepIconProps={{
-                              sx: {
-                                cursor: 'pointer',
-                                color: userAnswers[q._id] ? 'success.main' : 'grey.400'
-                              }
-                            }}
-                            onClick={() => setCurrentIndex(index)}
-                          >
-                            {`Q${index + 1}`}
-                          </StepLabel>
-                        </Step>
-                      ))}
-                    </Stepper>
-                  </Box>
-
-                  <Divider />
-
-                  <Box sx={{ p: 2 }}>
-                    <Paper elevation={0} sx={{
-                      p: 2,
-                      bgcolor: '#f8f9fa',
-                      borderRadius: 2,
-                      maxWidth: '700px',
-                      margin: '0 auto'
-                    }}>
-                      <Typography variant="h6" gutterBottom>
+                  <Box sx={{ 
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'auto',
+                    p: 3,
+                    bgcolor: '#f8fafc'
+                  }}>
+                    <QuestionPaper elevation={0}>
+                      <Typography 
+                        variant="h6" 
+                        gutterBottom
+                        sx={{
+                          color: '#1976d2',
+                          fontWeight: 600,
+                          mb: 3
+                        }}
+                      >
                         {questions[currentIndex].questionText || questions[currentIndex].text}
                       </Typography>
 
-                      {questions[currentIndex].type === "MCQ" ? (
-                        <RadioGroup
-                          value={userAnswers[questions[currentIndex]._id] || ''}
-                          onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
-                        >
-                          <Box sx={{ mt: 2 }}>
-                            {questions[currentIndex].options.map((opt, idx) => (
-                              <Paper
-                                key={idx}
-                                elevation={0}
-                                sx={{
-                                  mb: 2,
-                                  p: 1,
-                                  border: '1px solid',
-                                  borderColor: userAnswers[questions[currentIndex]._id] === opt ? 'primary.main' : 'divider',
-                                  borderRadius: 2,
-                                  bgcolor: userAnswers[questions[currentIndex]._id] === opt ? 'primary.lighter' : 'white',
-                                  '&:hover': {
-                                    borderColor: 'primary.main',
-                                    bgcolor: 'primary.lighter'
-                                  }
-                                }}
-                              >
-                                <FormControlLabel
-                                  value={opt}
-                                  control={<Radio />}
-                                  label={<Typography>{opt}</Typography>}
-                                  sx={{ width: '100%', m: 0 }}
-                                />
-                              </Paper>
-                            ))}
-                          </Box>
-                        </RadioGroup>
-                      ) : (
-                        <TextField
-                          fullWidth
-                          multiline
-                          rows={4}
-                          placeholder="Write your answer"
-                          variant="outlined"
-                          value={userAnswers[questions[currentIndex]._id] || ''}
-                          onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
-                          sx={{ mt: 2 }}
-                        />
-                      )}
-                    </Paper>
+                      <Box sx={{ flex: 1 }}>
+                        {questions[currentIndex].type === "MCQ" ? (
+                          <RadioGroup
+                            value={userAnswers[questions[currentIndex]._id] || ''}
+                            onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
+                          >
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                              {questions[currentIndex].options.map((opt, idx) => (
+                                <OptionButton
+                                  key={idx}
+                                  selected={userAnswers[questions[currentIndex]._id] === opt}
+                                  onClick={() => handleAnswerChange(questions[currentIndex]._id, opt)}
+                                >
+                                  <FormControlLabel
+                                    value={opt}
+                                    control={
+                                      <Radio 
+                                        sx={{
+                                          color: '#1976d2',
+                                          '&.Mui-checked': {
+                                            color: '#1976d2'
+                                          }
+                                        }}
+                                      />
+                                    }
+                                    label={opt}
+                                    sx={{ 
+                                      width: '100%',
+                                      m: 0,
+                                      '& .MuiTypography-root': {
+                                        color: userAnswers[questions[currentIndex]._id] === opt ? '#1976d2' : 'inherit'
+                                      }
+                                    }}
+                                  />
+                                </OptionButton>
+                              ))}
+                            </Box>
+                          </RadioGroup>
+                        ) : (
+                          <TextField
+                            fullWidth
+                            multiline
+                            rows={4}
+                            placeholder="Write your answer here..."
+                            variant="outlined"
+                            value={userAnswers[questions[currentIndex]._id] || ''}
+                            onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
+                            sx={{ 
+                              '& .MuiOutlinedInput-root': {
+                                bgcolor: '#ffffff',
+                                borderRadius: 2,
+                                '&:hover fieldset': {
+                                  borderColor: '#1976d2'
+                                },
+                                '&.Mui-focused fieldset': {
+                                  borderColor: '#1976d2'
+                                }
+                              }
+                            }}
+                          />
+                        )}
+                      </Box>
+                    </QuestionPaper>
                   </Box>
 
                   <Box sx={{
                     p: 2,
+                    borderTop: '1px solid rgba(0,0,0,0.08)',
+                    bgcolor: '#ffffff',
                     display: 'flex',
                     justifyContent: 'space-between',
-                    maxWidth: '700px',
-                    margin: '0 auto'
+                    alignItems: 'center',
+                    gap: 2
                   }}>
-                    <Button
+                    <NavigationButton
                       variant="outlined"
                       onClick={handlePrevious}
                       disabled={currentIndex === 0 || loading}
                       startIcon={<ArrowBack />}
-                      size="small"
+                      color="primary"
                     >
                       Previous
-                    </Button>
+                    </NavigationButton>
 
-                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <Typography variant="body2" sx={{ mx: 2, color: 'text.secondary' }}>
-                        {currentIndex + 1} / {questions.length}
+                    <Box sx={{ 
+                      display: 'flex', 
+                      alignItems: 'center',
+                      gap: 1
+                    }}>
+                      <Typography variant="body2" color="textSecondary">
+                        Question
                       </Typography>
+                      <Chip
+                        label={`${currentIndex + 1} / ${questions.length}`}
+                        size="small"
+                        variant="outlined"
+                        color="primary"
+                      />
                     </Box>
 
-                    <Button
+                    <NavigationButton
                       variant="contained"
-                      color="primary"
                       onClick={currentIndex === questions.length - 1 ? handleSubmit : handleNext}
                       disabled={!userAnswers[questions[currentIndex]?._id] || loading}
                       endIcon={currentIndex === questions.length - 1 ? <Check /> : <ArrowForward />}
-                      size="small"
+                      color="primary"
                     >
                       {loading ? (
-                        <>Processing <CircularProgress size={16} sx={{ ml: 1 }} /></>
+                        <>
+                          Processing 
+                          <CircularProgress 
+                            size={16} 
+                            sx={{ 
+                              ml: 1,
+                              color: 'white'
+                            }} 
+                          />
+                        </>
                       ) : currentIndex === questions.length - 1 ? (
                         "Complete Exam"
                       ) : (
-                        "Submit Question"
+                        "Next"
                       )}
-                    </Button>
+                    </NavigationButton>
                   </Box>
                 </Box>
               ) : (
-                <Box sx={{ p: 5, textAlign: 'center' }}>
-                  <Typography variant="h6" color="error">
+                <Box sx={{ 
+                  p: 4,
+                  textAlign: 'center',
+                  bgcolor: '#f8fafc'
+                }}>
+                  <Typography 
+                    variant="h6" 
+                    sx={{ 
+                      color: '#1a237e',
+                      fontWeight: 600,
+                      mb: 3
+                    }}
+                  >
                     No questions available for this exam.
                   </Typography>
                   <Button
                     variant="contained"
-                    sx={{ mt: 3 }}
                     onClick={() => navigate('/dashboard')}
+                    sx={{
+                      background: 'linear-gradient(45deg, #1a237e, #3949ab)',
+                      boxShadow: '0 4px 12px rgba(26,35,126,0.2)',
+                      '&:hover': {
+                        background: 'linear-gradient(45deg, #3949ab, #1a237e)'
+                      }
+                    }}
                   >
                     Return to Dashboard
                   </Button>
@@ -1134,10 +1446,10 @@ const QuestionList = () => {
               )}
             </>
           )}
-        </CardContent>
-      </Card>
+        </Box>
+      </ExamCard>
     </Container>
   );
 };
 
-export default QuestionList;
+export default withExamSecurity(QuestionList);
