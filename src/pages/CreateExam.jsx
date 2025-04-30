@@ -30,6 +30,7 @@ const CreateExam = () => {
     duration: 60,
     totalMarks: 100,
     passingMarks: 0,
+    maxAttempts: 1, // Default to 1 attempt
     instructions: 'Read each question carefully before answering',
     createdBy: ''
   });
@@ -191,6 +192,21 @@ const CreateExam = () => {
                 required
                 variant="outlined"
                 inputProps={{ min: 0 }}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <TextField
+                name="maxAttempts"
+                label="Maximum Attempts Allowed"
+                type="number"
+                value={examData.maxAttempts}
+                onChange={handleChange}
+                fullWidth
+                required
+                variant="outlined"
+                inputProps={{ min: 1 }}
+                helperText="Number of attempts allowed per student"
               />
             </Grid>
 
