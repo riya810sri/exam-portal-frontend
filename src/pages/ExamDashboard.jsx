@@ -104,7 +104,7 @@ const ExamDashboard = () => {
     try {
       const passedExamsResponse = await apiRequest(
         {
-          url: `${EndPOINTS.examHistory.url}}`,
+          url: `${EndPOINTS.examHistory.url}`,
           method: EndPOINTS.passedExams.method
         },
         null,
@@ -141,206 +141,222 @@ const ExamDashboard = () => {
       
       try {
         // For all users, fetch my-exams data with proper authorization
-        const myExamsResponse = await apiRequest(
-          EndPOINTS.myExams,
-          null,
-          {
-            headers: {
-              Authorization: sessionId
+        try {
+          const myExamsResponse = await apiRequest(
+            EndPOINTS.myExams,
+            null,
+            {
+              headers: {
+                Authorization: sessionId
+              }
+            }
+          );
+          console.log("My exams response:", myExamsResponse);
+          
+          // Process my-exams data if successful
+          if (user?.role !== 'admin') {
+            // Handle response for normal users
+            if (myExamsResponse && myExamsResponse.exams) {
+              setMyExams(myExamsResponse.exams || []);
+              
+              // Update stats if summary is available
+              if (myExamsResponse.summary) {
+                setStats(prevStats => ({
+                  ...prevStats,
+                  availableExams: myExamsResponse.summary.totalExams || 0,
+                  completedExams: myExamsResponse.summary.completedAttempts || 0,
+                  averageScore: calculateAveragePercentage(myExamsResponse.exams || [])
+                }));
+              }
+            } else if (myExamsResponse && Array.isArray(myExamsResponse.exams)) {
+              // Create a default summary based on the exams array
+              const exams = myExamsResponse.exams;
+              const summary = {
+                totalExams: exams.length,
+                totalAttempts: exams.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? exam.attempts.length : 0), 0),
+                completedAttempts: exams.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? exam.attempts.filter(a => a.status === 'COMPLETED').length : 0), 0),
+                passedExams: exams.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? (exam.attempts.some(a => a.passed === true) ? 1 : 0) : 0), 0)
+              };
+              
+              setExamSummary(summary);
+              setMyExams(exams);
+              
+              setStats(prevStats => ({
+                ...prevStats,
+                availableExams: summary.totalExams,
+                completedExams: summary.completedAttempts,
+                averageScore: calculateAveragePercentage(exams)
+              }));
             }
           }
-        );
-        console.log("My exams response:", myExamsResponse);
+        } catch (myExamsErr) {
+          console.error("Error fetching my exams:", myExamsErr);
+          // Continue with other requests even if my-exams failed
+        }
         
         // Fetch passed exams for normal users
         if (user?.role !== 'admin') {
           try {
-            
             const passedExamsResponse = await examAttendanceApi.getMyExamHistory(sessionId);
-              
-            console.log("Passed exams response:", passedExamsResponse.summary);
-          } catch (err) {
-            console.error("Error fetching passed exams:", err);
-            // Don't set main error state, just log the error
-          }
-        }
-        if (user?.role !== 'admin') {
-          const passedExamsResponse = await examAttendanceApi.getMyExamHistory(sessionId);
-          // Handle response for normal users
-          if (passedExamsResponse && passedExamsResponse.summary) {
-            // Set exam summary data directly from the API response
-            setExamSummary({
-              totalExams: passedExamsResponse.summary.totalExams || 0,
-              totalAttempts: passedExamsResponse.summary.totalAttempts || 0,
-              completedAttempts: passedExamsResponse.summary.completedExams || 0,
-              passedExams: passedExamsResponse.summary.passedExams || 0
-            });
+            console.log("Passed exams response:", passedExamsResponse);
             
-            setMyExams(myExamsResponse.exams || []);
-        }
-
-          
-          // For normal users, immediately update stats using summary data
-          if (user?.role !== 'admin') {
-            setStats(prevStats => ({
-              ...prevStats,
-              availableExams: myExamsResponse.summary.totalExams || 0,
-              completedExams: myExamsResponse.summary.completedAttempts || 0,
-              averageScore: calculateAveragePercentage(myExamsResponse.exams || [])
-            }));
+            // Handle response for normal users
+            if (passedExamsResponse && passedExamsResponse.summary) {
+              // Set exam summary data directly from the API response
+              setExamSummary({
+                totalExams: passedExamsResponse.summary.totalExams || 0,
+                totalAttempts: passedExamsResponse.summary.totalAttempts || 0,
+                completedAttempts: passedExamsResponse.summary.completedExams || 0,
+                passedExams: passedExamsResponse.summary.passedExams || 0
+              });
+              
+              // Set passed exams if available
+              if (passedExamsResponse.passedExams) {
+                setPassedExams(passedExamsResponse.passedExams);
+              }
+            }
+          } catch (passedExamsErr) {
+            console.error("Error fetching passed exams:", passedExamsErr);
+            // Don't set main error state, just log the error and continue
           }
-        } else if (myExamsResponse && Array.isArray(myExamsResponse.exams)) {
-          // Handle case where response exists but doesn't have expected structure
-          console.log("Response does not contain summary but has exams array:", myExamsResponse);
-          
-          // Create a default summary based on the exams array
-          const exams = myExamsResponse.exams;
-          const summary = {
-            totalExams: exams.length,
-            totalAttempts: exams.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? exam.attempts.length : 0), 0),
-            completedAttempts: exams.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? exam.attempts.filter(a => a.status === 'COMPLETED').length : 0), 0),
-            passedExams: exams.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? (exam.attempts.some(a => a.passed === true) ? 1 : 0) : 0), 0)
-          };
-          
-          setExamSummary(summary);
-          setMyExams(exams);
-          
-          if (user?.role !== 'admin') {
-            setStats(prevStats => ({
-              ...prevStats,
-              availableExams: summary.totalExams,
-              completedExams: summary.completedAttempts,
-              averageScore: calculateAveragePercentage(exams)
-            }));
-          }
-        } else {
-          console.warn("Received unexpected response format from API:", myExamsResponse);
-          // Set default values
-          setExamSummary({
-            totalExams: 0,
-            totalAttempts: 0,
-            completedAttempts: 0,
-            passedExams: 0
-          });
-          setMyExams([]);
         }
         
         // For admins, continue fetching admin stats
         if (user?.role === 'admin') {
-          // Fetch all exams
-          const response = await apiRequest(
-            EndPOINTS.examFetch,
-            null,
-            {
-              headers: {
-                Authorization: sessionId
+          try {
+            // Fetch all exams
+            const response = await apiRequest(
+              EndPOINTS.examFetch,
+              null,
+              {
+                headers: {
+                  Authorization: sessionId
+                }
               }
+            );
+            console.log("All exams response:", response);
+            
+            if (Array.isArray(response)) {
+              setExams(response);
+            } else {
+              console.warn("Unexpected response format for exams:", response);
+              setExams([]);
             }
-          );
-          console.log("All exams response:", response);
-          
-          if (!Array.isArray(response)) {
-            throw new Error(response?.message || "Unexpected response format");
-          }
 
-          // Fetch pending exams
-          const pendingResponse = await apiRequest(
-            EndPOINTS.pendingExams,
-            null,
-            {
-              headers: {
-                Authorization: sessionId
-              }
+            // Fetch pending exams
+            try {
+              const pendingResponse = await apiRequest(
+                EndPOINTS.pendingExams,
+                null,
+                {
+                  headers: {
+                    Authorization: sessionId
+                  }
+                }
+              );
+              console.log("Pending exams response:", pendingResponse);
+              
+              const pendingExams = Array.isArray(pendingResponse) ? pendingResponse.length : 
+                              (pendingResponse && Array.isArray(pendingResponse.exams) ? pendingResponse.exams.length : 0);
+                              
+              setStats(prevStats => ({
+                ...prevStats,
+                pendingExams
+              }));
+            } catch (pendingErr) {
+              console.error("Error fetching pending exams:", pendingErr);
+              // Continue with other requests
             }
-          );
-          console.log("Pending exams response:", pendingResponse);
-          
-          const pendingExams = Array.isArray(pendingResponse) ? pendingResponse.length : 
-                            (pendingResponse && Array.isArray(pendingResponse.exams) ? pendingResponse.exams.length : 0);
 
-          // Fetch exam history/completed exams
-          const historyResponse = await apiRequest(
-            EndPOINTS.examHistory,
-            null,
-            {
-              headers: {
-                Authorization: sessionId
+            // Fetch exam history/completed exams
+            try {
+              const historyResponse = await apiRequest(
+                EndPOINTS.examHistory,
+                null,
+                {
+                  headers: {
+                    Authorization: sessionId
+                  },
+                  method: EndPOINTS.examHistory.method // Explicitly specify GET method
+                }
+              );
+              console.log("Exam history response:", historyResponse);
+              
+              // Calculate stats
+              const completedExams = Array.isArray(historyResponse) ? historyResponse.length : 
+                                  (historyResponse && Array.isArray(historyResponse.history) ? historyResponse.history.length : 0);
+              
+              // Calculate average score from completed exams
+              let totalScore = 0;
+              let scoreCount = 0;
+              
+              if (Array.isArray(historyResponse)) {
+                historyResponse.forEach(exam => {
+                  if (exam.score !== undefined) {
+                    totalScore += Number(exam.score);
+                    scoreCount++;
+                  }
+                });
+              } else if (historyResponse && Array.isArray(historyResponse.history)) {
+                historyResponse.history.forEach(exam => {
+                  if (exam.score !== undefined) {
+                    totalScore += Number(exam.score);
+                    scoreCount++;
+                  }
+                });
               }
+              
+              const averageScore = scoreCount > 0 ? Math.round(totalScore / scoreCount) : 0;
+
+              // Filter for upcoming exams (published but not taken exams)
+              if (Array.isArray(response)) {
+                const publishedExams = response.filter(exam => exam.status === 'PUBLISHED');
+                const takenExamIds = [];
+                
+                if (Array.isArray(historyResponse)) {
+                  historyResponse.forEach(exam => {
+                    if (exam.examId) takenExamIds.push(exam.examId);
+                  });
+                } else if (historyResponse && Array.isArray(historyResponse.history)) {
+                  historyResponse.history.forEach(exam => {
+                    if (exam.examId) takenExamIds.push(exam.examId);
+                  });
+                }
+                
+                const upcomingExams = publishedExams.filter(exam => !takenExamIds.includes(exam._id)).length;
+                const availableExams = publishedExams.length;
+
+                setStats(prevStats => ({
+                  ...prevStats,
+                  availableExams,
+                  completedExams,
+                  averageScore,
+                  upcomingExams
+                }));
+              }
+            } catch (historyErr) {
+              console.error("Error fetching exam history:", historyErr);
+              // Continue with other requests
             }
-          );
-          console.log("Exam history response:", historyResponse);
-          
-          // Calculate stats
-          const completedExams = Array.isArray(historyResponse) ? historyResponse.length : 
-                                (historyResponse && Array.isArray(historyResponse.history) ? historyResponse.history.length : 0);
-          
-          // Calculate average score from completed exams
-          let totalScore = 0;
-          let scoreCount = 0;
-          
-          if (Array.isArray(historyResponse)) {
-            historyResponse.forEach(exam => {
-              if (exam.score !== undefined) {
-                totalScore += Number(exam.score);
-                scoreCount++;
-              }
-            });
-          } else if (historyResponse && Array.isArray(historyResponse.history)) {
-            historyResponse.history.forEach(exam => {
-              if (exam.score !== undefined) {
-                totalScore += Number(exam.score);
-                scoreCount++;
-              }
-            });
+
+            // Fetch passed exams data for admin
+            try {
+              await fetchAdminPassedExams();
+            } catch (passedErr) {
+              console.error("Error fetching admin passed exams:", passedErr);
+              // Continue with other functionality
+            }
+          } catch (adminErr) {
+            console.error("Error fetching admin data:", adminErr);
+            setError("Could not load some admin data. Parts of the dashboard may be incomplete.");
           }
-          
-          const averageScore = scoreCount > 0 ? Math.round(totalScore / scoreCount) : 0;
-
-          // Filter for upcoming exams (published but not taken exams)
-          const publishedExams = response.filter(exam => exam.status === 'PUBLISHED');
-          const takenExamIds = [];
-          
-          if (Array.isArray(historyResponse)) {
-            historyResponse.forEach(exam => {
-              if (exam.examId) takenExamIds.push(exam.examId);
-            });
-          } else if (historyResponse && Array.isArray(historyResponse.history)) {
-            historyResponse.history.forEach(exam => {
-              if (exam.examId) takenExamIds.push(exam.examId);
-            });
-          }
-          
-          const upcomingExams = publishedExams.filter(exam => !takenExamIds.includes(exam._id)).length;
-          const availableExams = publishedExams.length;
-
-          setStats({
-            availableExams,
-            completedExams,
-            averageScore,
-            upcomingExams,
-            pendingExams,
-            totalPassedExams: 0 // Will be updated by fetchAdminPassedExams
-          });
-
-          setExams(response);
-
-          // Fetch passed exams data for admin
-          fetchAdminPassedExams();
         }
       } catch (err) {
-        console.error("Error fetching exams:", err);
-        // More specific error message
+        console.error("Error in main dashboard flow:", err);
+        // More specific error message that doesn't completely break the experience
         const errorMessage = err.response?.data?.message || 
-          "Failed to load dashboard stats. Please try again later.";
+          "Some dashboard data could not be loaded. You can still use available features.";
         setError(errorMessage);
-        
-        // Set default values to prevent UI from breaking
-        setExamSummary({
-          totalExams: 0,
-          totalAttempts: 0,
-          completedAttempts: 0,
-          passedExams: 0
-        });
       } finally {
         setLoading(false);
       }
