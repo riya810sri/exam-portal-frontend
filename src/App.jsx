@@ -34,6 +34,7 @@ import PendingExams from './pages/PendingExams.jsx'
 import ApprovedExams from './pages/ApprovedExams.jsx'
 import ExamStartPage from './pages/ExamStartPage.jsx'
 import ExamsList from './pages/ExamsList.jsx'
+import OTPVerification from './pages/OTPVerification.jsx'
 import { SnackbarProvider } from 'notistack'
 
 // Routes that should not display header and footer
@@ -98,6 +99,7 @@ useEffect(() => {
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/verify-otp" element={<OTPVerification />} />
         
         {/* Updated ExamHistory route to be protected and use Layout */}
         <Route path="/exam-history" element={
