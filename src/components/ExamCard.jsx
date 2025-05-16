@@ -51,26 +51,22 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const [bestPercentage, setBestPercentage] = useState(null);
 
   const user = JSON.parse(localStorage.getItem("user") || '{}');
-  // Check both role='admin' and isAdmin=true for backward compatibility
   const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
   const sessionId = localStorage.getItem("sessionId");
 
   const totalQuestions = useMemo(() => {
     console.log('ExamCard - Calculating totalQuestions for exam:', exam.title || 'Unknown');
     
-    // Method 1: Direct totalQuestions property
     if (typeof exam.totalQuestions === 'number') {
       console.log('ExamCard - Using direct totalQuestions property:', exam.totalQuestions);
       return exam.totalQuestions;
     }
     
-    // Method 2: Check for questionCount property (found in API response)
     if (typeof exam.questionCount === 'number') {
       console.log('ExamCard - Using questionCount property:', exam.questionCount);
       return exam.questionCount;
     }
     
-    // Method 3: Sections with mcqs/shortAnswers arrays
     const mcqsCount = exam.sections?.mcqs?.length || 0;
     const shortAnswersCount = exam.sections?.shortAnswers?.length || 0;
     if (mcqsCount > 0 || shortAnswersCount > 0) {
@@ -78,20 +74,17 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       return mcqsCount + shortAnswersCount;
     }
     
-    // Method 4: Questions array
     if (Array.isArray(exam.questions)) {
       console.log('ExamCard - Using questions array length:', exam.questions.length);
       return exam.questions.length;
     }
     
-    // Method 5: Try to count from attempts data
     if (exam.attempts && exam.attempts[0] && exam.attempts[0].totalQuestions) {
       console.log('ExamCard - Using attempts totalQuestions:', exam.attempts[0].totalQuestions);
       return exam.attempts[0].totalQuestions;
     }
     
     console.log('ExamCard - Could not determine question count, defaulting to 0');
-    // Default fallback
     return 0;
   }, [exam]);
 
@@ -144,9 +137,7 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
     fetchAttemptCount();
   }, [exam._id, sessionId]);
 
-  // Add more explicit debugging for admin status
   useEffect(() => {
-    // Retrieve user data directly on each render to ensure it's current
     const userData = localStorage.getItem('user');
     const parsedUser = userData ? JSON.parse(userData) : null;
     const currentRole = parsedUser?.role;
@@ -162,10 +153,8 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       examId: exam._id
     });
     
-    // If there's a mismatch between user in localStorage and component state
     if (currentRole === 'admin' && user?.role !== 'admin') {
       console.warn("Admin role mismatch detected. Refreshing page to update user data...");
-      // Optional: window.location.reload();
     }
   }, [showDeleteButton, isAdmin, user, exam._id]);
 
@@ -179,7 +168,6 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       setLoadingAttempts(true);
       console.log("Starting exam with ID:", exam._id);
       
-      // Use examAttend endpoint instead of checkExamEligibility
       const response = await apiRequest(EndPOINTS.examAttend(exam._id), null, {
         headers: {
           Authorization: sessionId
@@ -188,7 +176,6 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       
       console.log("Exam start response:", response);
 
-      // Check if response indicates exam is already passed
       if (response && response.userStatus && response.userStatus.hasPassed) {
         setExamPassed(true);
       }
@@ -362,13 +349,12 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
 
       <CardActions sx={{ display: 'flex', flexDirection: 'column', width: '100%', gap: 1, padding: 2 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', width: '100%', gap: 1, mb: isAdmin ? 1 : 0 }}>
-          {/* Admin buttons - now shown regardless of exam state */}
           {isAdmin && (
             <>
               <Button
                 variant="contained"
                 color="primary"
-                onClick={() => navigate(`/exam/${exam._id}/add-question`)}
+                onClick={() => navigate(`/manage-exam-questions/${exam._id}`)}
               >
                 Manage Exam
               </Button>
@@ -382,7 +368,6 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
             </>
           )}
 
-          {/* User action buttons based on exam state */}
           {exam.completed ? (
             <Button
               variant="outlined"

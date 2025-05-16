@@ -35,6 +35,7 @@ import ApprovedExams from './pages/ApprovedExams.jsx'
 import ExamStartPage from './pages/ExamStartPage.jsx'
 import ExamsList from './pages/ExamsList.jsx'
 import OTPVerification from './pages/OTPVerification.jsx'
+import ManageExamQuestions from './pages/ManageExamQuestions.jsx'
 import { SnackbarProvider } from 'notistack'
 
 // Routes that should not display header and footer
@@ -246,6 +247,15 @@ useEffect(() => {
           <ProtectedAdminRoute>
             <Layout>
               <CreateExam />
+            </Layout>
+          </ProtectedAdminRoute>
+        } />
+        
+        {/* Add the new ManageExamQuestions route */}
+        <Route path="/manage-exam-questions/:examId" element={
+          <ProtectedAdminRoute>
+            <Layout>
+              <ManageExamQuestions />
             </Layout>
           </ProtectedAdminRoute>
         } />
