@@ -79,9 +79,14 @@ const MyExams = () => {
   };
   
   const getQuestionCount = (exam) => {
+    console.log('MyExam - getQuestionCount input exam:', exam.title || 'Unknown');
+    
     if (exam.sections && exam.sections.mcqs) {
+      console.log('MyExam - Found mcqs section with length:', exam.sections.mcqs.length);
       return exam.sections.mcqs.length;
     }
+    
+    console.log('MyExam - No mcqs section found, returning default');
     return '?';
   };
 

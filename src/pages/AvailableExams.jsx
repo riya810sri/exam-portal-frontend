@@ -83,16 +83,19 @@ const AvailableExams = () => {
           }
         });
         
+        console.log('AvailableExams - API response raw:', response);
+        
         let examsList = [];
         
         if (Array.isArray(response)) {
           examsList = response;
-          console.log("Loaded exams:", response.length);
+          console.log("AvailableExams - Loaded exams from array:", response.length);
         } else if (response && response.exams && Array.isArray(response.exams)) {
           examsList = response.exams;
-          console.log("Loaded exams from response.exams:", response.exams.length);
+          console.log("AvailableExams - Loaded exams from response.exams:", response.exams.length);
+          console.log("AvailableExams - First exam structure:", response.exams[0]);
         } else {
-          console.error("Unexpected response format:", response);
+          console.error("AvailableExams - Unexpected response format:", response);
           examsList = [];
         }
         

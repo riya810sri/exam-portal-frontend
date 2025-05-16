@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Card,
@@ -55,9 +55,45 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
   const sessionId = localStorage.getItem("sessionId");
 
-  const totalQuestions =
-    (exam.sections?.mcqs?.length || 0) +
-    (exam.sections?.shortAnswers?.length || 0);
+  const totalQuestions = useMemo(() => {
+    console.log('ExamCard - Calculating totalQuestions for exam:', exam.title || 'Unknown');
+    
+    // Method 1: Direct totalQuestions property
+    if (typeof exam.totalQuestions === 'number') {
+      console.log('ExamCard - Using direct totalQuestions property:', exam.totalQuestions);
+      return exam.totalQuestions;
+    }
+    
+    // Method 2: Check for questionCount property (found in API response)
+    if (typeof exam.questionCount === 'number') {
+      console.log('ExamCard - Using questionCount property:', exam.questionCount);
+      return exam.questionCount;
+    }
+    
+    // Method 3: Sections with mcqs/shortAnswers arrays
+    const mcqsCount = exam.sections?.mcqs?.length || 0;
+    const shortAnswersCount = exam.sections?.shortAnswers?.length || 0;
+    if (mcqsCount > 0 || shortAnswersCount > 0) {
+      console.log('ExamCard - Using sections count - MCQs:', mcqsCount, 'Short Answers:', shortAnswersCount);
+      return mcqsCount + shortAnswersCount;
+    }
+    
+    // Method 4: Questions array
+    if (Array.isArray(exam.questions)) {
+      console.log('ExamCard - Using questions array length:', exam.questions.length);
+      return exam.questions.length;
+    }
+    
+    // Method 5: Try to count from attempts data
+    if (exam.attempts && exam.attempts[0] && exam.attempts[0].totalQuestions) {
+      console.log('ExamCard - Using attempts totalQuestions:', exam.attempts[0].totalQuestions);
+      return exam.attempts[0].totalQuestions;
+    }
+    
+    console.log('ExamCard - Could not determine question count, defaulting to 0');
+    // Default fallback
+    return 0;
+  }, [exam]);
 
   useEffect(() => {
     const fetchAttemptCount = async () => {
@@ -141,19 +177,31 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
 
     try {
       setLoadingAttempts(true);
-      await apiRequest(EndPOINTS.checkExamEligibility(exam._id), null, {
-        Authorization: sessionId,
+      console.log("Starting exam with ID:", exam._id);
+      
+      // Use examAttend endpoint instead of checkExamEligibility
+      const response = await apiRequest(EndPOINTS.examAttend(exam._id), null, {
+        headers: {
+          Authorization: sessionId
+        }
       });
+      
+      console.log("Exam start response:", response);
+
+      // Check if response indicates exam is already passed
+      if (response && response.userStatus && response.userStatus.hasPassed) {
+        setExamPassed(true);
+      }
 
       setOpenDialog(true);
       setIsSecondAttempt(attemptCount === 1);
     } catch (error) {
-      if (error.message.includes('403')) {
+      if (error.message && error.message.includes('403')) {
         setExamPassed(true);
         setOpenDialog(true);
       } else {
-        console.error('Error checking exam eligibility:', error);
-        alert(`Error: ${error.message || 'Failed to check exam eligibility'}`);
+        console.error('Error starting exam:', error);
+        alert(`Error: ${error.message || 'Failed to start exam'}`);
       }
     } finally {
       setLoadingAttempts(false);
@@ -292,7 +340,7 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
           />
           <Chip
             icon={<Help />}
-            label={`${totalQuestions} questions`}
+            label={`${totalQuestions || 0} questions`}
             variant="outlined"
             size="small"
           />

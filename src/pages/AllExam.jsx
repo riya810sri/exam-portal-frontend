@@ -223,9 +223,14 @@ const AllExam = () => {
   };
   
   const getQuestionCount = (exam) => {
+    console.log('AllExam - getQuestionCount input:', exam.title || 'Unknown exam');
+    
     if (exam.sections && exam.sections.mcqs) {
+      console.log('AllExam - Found mcqs section with length:', exam.sections.mcqs.length);
       return exam.sections.mcqs.length;
     }
+    
+    console.log('AllExam - No mcqs section found, returning default');
     return '?';
   };
   
