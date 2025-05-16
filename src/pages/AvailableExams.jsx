@@ -46,11 +46,13 @@ const AvailableExams = () => {
   const [error, setError] = useState('');
   const [tabValue, setTabValue] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
+  const [showPublishStatus, setShowPublishStatus] = useState(0); // 0: All, 1: Published, 2: Unpublished
   const [statsData, setStatsData] = useState({
     total: 0,
     current: 0,
     completed: 0,
-    upcoming: 0
+    upcoming: 0,
+    approved: 0
   });
 
   // Force fresh user data from localStorage on each render
@@ -77,39 +79,107 @@ const AvailableExams = () => {
           return;
         }
         
-        const response = await apiRequest(EndPOINTS.examFetch, null, {
-          headers: {
-            Authorization: sessionId
+        // Create an array to store all exams
+        let allExams = [];
+        
+        // Fetch regular exams first
+        try {
+          const response = await apiRequest(EndPOINTS.examFetch, null, {
+            headers: {
+              Authorization: sessionId
+            }
+          });
+          
+          console.log('AvailableExams - Regular exams API response:', response);
+          
+          if (Array.isArray(response)) {
+            allExams = response;
+          } else if (response && response.exams && Array.isArray(response.exams)) {
+            allExams = response.exams;
           }
-        });
-        
-        console.log('AvailableExams - API response raw:', response);
-        
-        let examsList = [];
-        
-        if (Array.isArray(response)) {
-          examsList = response;
-          console.log("AvailableExams - Loaded exams from array:", response.length);
-        } else if (response && response.exams && Array.isArray(response.exams)) {
-          examsList = response.exams;
-          console.log("AvailableExams - Loaded exams from response.exams:", response.exams.length);
-          console.log("AvailableExams - First exam structure:", response.exams[0]);
-        } else {
-          console.error("AvailableExams - Unexpected response format:", response);
-          examsList = [];
+          
+          console.log(`AvailableExams - Loaded ${allExams.length} regular exams`);
+        } catch (error) {
+          console.error('Error fetching regular exams:', error);
         }
         
-        setExams(examsList);
+        // ALWAYS fetch approved exams (regardless of user role)
+        try {
+          const approvedResponse = await apiRequest(EndPOINTS.approvedExams, null, {
+            headers: {
+              Authorization: sessionId
+            }
+          });
+          
+          console.log('AvailableExams - Approved exams API response:', approvedResponse);
+          
+          let approvedExams = [];
+          
+          if (Array.isArray(approvedResponse)) {
+            approvedExams = approvedResponse;
+          } else if (approvedResponse && approvedResponse.exams && Array.isArray(approvedResponse.exams)) {
+            approvedExams = approvedResponse.exams;
+          }
+          
+          console.log(`AvailableExams - Loaded ${approvedExams.length} approved exams`);
+          
+          // Debug each approved exam to verify its structure
+          approvedExams.forEach((exam, index) => {
+            console.log(`Approved exam ${index}:`, {
+              id: exam._id,
+              title: exam.title,
+              status: exam.status,
+              isPublished: exam.isPublished
+            });
+          });
+          
+          // Merge approved exams with regular exams (avoid duplicates)
+          if (approvedExams.length > 0) {
+            const existingIds = new Set(allExams.map(exam => exam._id));
+            const newApprovedExams = approvedExams.filter(exam => !existingIds.has(exam._id));
+            
+            if (newApprovedExams.length > 0) {
+              console.log(`AvailableExams - Adding ${newApprovedExams.length} new approved exams to the list`);
+              allExams = [...allExams, ...newApprovedExams];
+            }
+          }
+        } catch (error) {
+          console.error('Error fetching approved exams:', error);
+        }
+        
+        // Debug log the status breakdown
+        const statusBreakdown = allExams.reduce((acc, exam) => {
+          const status = exam.status || 'undefined';
+          acc[status] = (acc[status] || 0) + 1;
+          return acc;
+        }, {});
+        
+        console.log("AvailableExams - Final exams status breakdown:", statusBreakdown);
+        
+        // Filter and identify all approved exams
+        const approvedExams = allExams.filter(exam => exam.status === "APPROVED");
+        console.log(`AvailableExams - Found ${approvedExams.length} approved exams in final list:`, 
+          approvedExams.map(e => ({
+            id: e._id,
+            title: e.title,
+            status: e.status,
+            isPublished: e.isPublished
+          }))
+        );
+        
+        // Update state with all exams
+        setExams(allExams);
         
         // Calculate stats data
         const stats = {
-          total: examsList.length,
+          total: allExams.length,
           current: 0,
           completed: 0,
-          upcoming: 0
+          upcoming: 0,
+          approved: approvedExams.length
         };
         
-        examsList.forEach(exam => {
+        allExams.forEach(exam => {
           const status = getExamStatus(exam);
           if (status === "current") stats.current++;
           if (status === "completed") stats.completed++;
@@ -119,7 +189,7 @@ const AvailableExams = () => {
         setStatsData(stats);
         
       } catch (error) {
-        console.error('Error fetching exams:', error);
+        console.error('Error in exam fetching process:', error);
         setError('Failed to load exams. Please try again later.');
         if (error.response && error.response.status === 401) {
           navigate('/login');
@@ -131,12 +201,6 @@ const AvailableExams = () => {
 
     fetchExams();
     
-    // Add console log to verify admin status
-    console.log("Admin status in AvailableExams:", { 
-      isAdmin, 
-      userRole: user?.role, 
-      user 
-    });
   }, [navigate]);
 
   const handleTabChange = (event, newValue) => {
@@ -176,7 +240,8 @@ const AvailableExams = () => {
         total: updatedExams.length,
         current: 0,
         completed: 0,
-        upcoming: 0
+        upcoming: 0,
+        approved: updatedExams.filter(exam => exam.status === "APPROVED").length
       };
       
       updatedExams.forEach(exam => {
@@ -214,6 +279,15 @@ const AvailableExams = () => {
     return "unknown";
   };
 
+  // Helper function to check if an exam is published (same as in ExamCard)
+  const isExamPublished = (exam) => {
+    // Check for various ways the backend might represent published status
+    if (exam.status === "PUBLISHED") return true;
+    if (exam.isPublished === true) return true;
+    if (exam.published === true) return true;
+    return false;
+  };
+
   const getStatusChip = (status) => {
     switch (status) {
       case 'current':
@@ -244,18 +318,44 @@ const AvailableExams = () => {
   };
 
   const filteredExams = exams.filter((exam) => {
+    // First, apply search filter
     const matchesSearch = exam.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                           exam.description?.toLowerCase().includes(searchTerm.toLowerCase());
     
     if (!matchesSearch) return false;
     
-    const status = getExamStatus(exam);
+    // Next, apply tab filter (time status or approval status)
+    if (tabValue === 1) {
+      // Active exams
+      if (getExamStatus(exam) !== "current") return false;
+    } 
+    else if (tabValue === 2) {
+      // Completed exams
+      if (getExamStatus(exam) !== "completed") return false;
+    } 
+    else if (tabValue === 3) {
+      // Upcoming exams
+      if (getExamStatus(exam) !== "upcoming") return false;
+    }
+    else if (tabValue === 4) {
+      // Approved exams tab - this is the dedicated approved exams tab
+      if (exam.status !== "APPROVED") return false;
+      
+      // Log that we're showing this approved exam (for debugging)
+      console.log("Showing approved exam:", exam.title, exam._id);
+    }
     
-    if (tabValue === 0) return true; // All exams
-    if (tabValue === 1) return status === "current"; // Current exams
-    if (tabValue === 2) return status === "completed"; // Completed exams
-    if (tabValue === 3) return status === "upcoming"; // Upcoming exams
+    // Finally, apply publication status filter (for admin)
+    if (showPublishStatus === 1) {
+      // Published only
+      return isExamPublished(exam);
+    }
+    else if (showPublishStatus === 2) {
+      // Unpublished only (must be approved but not published)
+      return !isExamPublished(exam) && exam.status === "APPROVED";
+    }
     
+    // If we get here, show the exam
     return true;
   });
 
@@ -263,7 +363,8 @@ const AvailableExams = () => {
     { title: 'Total Exams', count: statsData.total, icon: <School fontSize="large" color="primary" /> },
     { title: 'Active', count: statsData.current, icon: <CheckCircle fontSize="large" color="success" /> },
     { title: 'Completed', count: statsData.completed, icon: <PendingActions fontSize="large" color="default" /> },
-    { title: 'Upcoming', count: statsData.upcoming, icon: <Upcoming fontSize="large" color="info" /> }
+    { title: 'Upcoming', count: statsData.upcoming, icon: <Upcoming fontSize="large" color="info" /> },
+    { title: 'Approved', count: statsData.approved, icon: <CheckCircle fontSize="large" color="primary" /> }
   ];
 
   return (
@@ -360,7 +461,8 @@ const AvailableExams = () => {
           
           <Box sx={{ 
             display: 'flex', 
-            alignItems: 'center',
+            flexDirection: 'column',
+            gap: 2,
             minWidth: isMobile ? 'auto' : '300px',
             overflowX: 'auto',
             pb: 0.5
@@ -379,11 +481,37 @@ const AvailableExams = () => {
                 }
               }}
             >
-              <Tab label="All Exams" />
+              <Tab label="All Statuses" />
               <Tab label="Active" />
               <Tab label="Completed" />
               <Tab label="Upcoming" />
+              <Tab label="Approved" />
             </Tabs>
+            
+            {isAdmin && (
+              <>
+                <Tabs 
+                  value={showPublishStatus} 
+                  onChange={(e, newValue) => {
+                    setShowPublishStatus(newValue);
+                  }}
+                  variant="scrollable"
+                  scrollButtons="auto"
+                  allowScrollButtonsMobile
+                  sx={{
+                    minHeight: 'unset',
+                    '& .MuiTab-root': {
+                      minHeight: 'unset',
+                      py: 1
+                    }
+                  }}
+                >
+                  <Tab label="All Exams" />
+                  <Tab label="Published Only" />
+                  <Tab label="Unpublished Only" />
+                </Tabs>
+              </>
+            )}
           </Box>
         </Box>
       </Paper>

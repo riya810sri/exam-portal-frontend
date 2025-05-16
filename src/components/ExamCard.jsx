@@ -32,7 +32,9 @@ import {
   Delete,
   Edit,
   Settings,
-  AddCircleOutline
+  AddCircleOutline,
+  Visibility,
+  VisibilityOff
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
@@ -53,6 +55,15 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const user = JSON.parse(localStorage.getItem("user") || '{}');
   const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
   const sessionId = localStorage.getItem("sessionId");
+
+  // Helper function to check if an exam is published
+  const isExamPublished = (exam) => {
+    // Check for various ways the backend might represent published status
+    if (exam.status === "PUBLISHED") return true;
+    if (exam.isPublished === true) return true;
+    if (exam.published === true) return true;
+    return false;
+  };
 
   const totalQuestions = useMemo(() => {
     console.log('ExamCard - Calculating totalQuestions for exam:', exam.title || 'Unknown');
@@ -261,6 +272,86 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
     }
   };
 
+  const handleUnpublishExam = async () => {
+    try {
+      console.log("Unpublishing exam with ID:", exam._id);
+
+      if (!window.confirm(`Are you sure you want to unpublish the exam "${exam.title}"? This will make it inaccessible to students.`)) {
+        return;
+      }
+
+      const sessionId = localStorage.getItem("sessionId");
+      if (!sessionId) {
+        alert('Authentication required. Please log in again.');
+        return;
+      }
+
+      const response = await apiRequest(
+        EndPOINTS.examUnpublish(exam._id),
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+
+      console.log("Unpublish exam response:", response);
+
+      alert('Exam unpublished successfully!');
+
+      if (handleDelete && typeof handleDelete === 'function') {
+        handleDelete(exam._id);
+      } else {
+        window.location.reload();
+      }
+
+    } catch (error) {
+      console.error('Error unpublishing exam:', error);
+      alert(`Failed to unpublish exam: ${error.message || 'Unknown error'}`);
+    }
+  };
+
+  const handlePublishExam = async () => {
+    try {
+      console.log("Publishing exam with ID:", exam._id);
+
+      if (!window.confirm(`Are you sure you want to publish the exam "${exam.title}"? This will make it accessible to students.`)) {
+        return;
+      }
+
+      const sessionId = localStorage.getItem("sessionId");
+      if (!sessionId) {
+        alert('Authentication required. Please log in again.');
+        return;
+      }
+
+      const response = await apiRequest(
+        EndPOINTS.examPublish(exam._id),
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+
+      console.log("Publish exam response:", response);
+
+      alert('Exam published successfully!');
+
+      if (handleDelete && typeof handleDelete === 'function') {
+        handleDelete(exam._id);
+      } else {
+        window.location.reload();
+      }
+
+    } catch (error) {
+      console.error('Error publishing exam:', error);
+      alert(`Failed to publish exam: ${error.message || 'Unknown error'}`);
+    }
+  };
+
   const canTakeExam = attemptCount < 2 && !exam.completed && !examPassed;
   const isAttemptLimitReached = maxAttemptsReached || attemptCount >= 2;
 
@@ -306,6 +397,37 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
           size="small"
           icon={<History />}
           sx={{ position: 'absolute', top: 10, right: exam.completed ? 110 : 10 }}
+        />
+      )}
+
+      {/* Display a dedicated Approved status chip */}
+      {exam.status === "APPROVED" && (
+        <Chip
+          label="Approved"
+          color="primary"
+          size="small"
+          icon={<CheckCircle />}
+          sx={{ position: 'absolute', top: 45, right: 10 }}
+        />
+      )}
+
+      {isExamPublished(exam) && (
+        <Chip
+          label="Published"
+          color="info"
+          size="small"
+          icon={<Visibility />}
+          sx={{ position: 'absolute', top: 10, right: exam.completed || examPassed ? 200 : 10 }}
+        />
+      )}
+
+      {!isExamPublished(exam) && exam.status === "APPROVED" && (
+        <Chip
+          label="Unpublished"
+          color="default"
+          size="small"
+          icon={<VisibilityOff />}
+          sx={{ position: 'absolute', top: 10, right: exam.completed || examPassed ? 200 : 10 }}
         />
       )}
 
@@ -358,6 +480,29 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
               >
                 Manage Exam
               </Button>
+              
+              {isExamPublished(exam) && (
+                <Button
+                  variant="contained"
+                  color="warning"
+                  onClick={handleUnpublishExam}
+                  startIcon={<VisibilityOff />}
+                >
+                  Unpublish
+                </Button>
+              )}
+
+              {!isExamPublished(exam) && (
+                <Button
+                  variant="contained"
+                  color="success"
+                  onClick={handlePublishExam}
+                  startIcon={<Visibility />}
+                >
+                  Publish
+                </Button>
+              )}
+              
               <Button
                 variant="contained"
                 color="error"

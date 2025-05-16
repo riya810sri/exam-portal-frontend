@@ -105,6 +105,10 @@ export const EndPOINTS = {
         url: `${API_BASE_URL}/api/exams/${examId}/publish`,
         method: Methods.PATCH
     }),
+    examUnpublish: (examId) => ({
+        url: `${API_BASE_URL}/api/exams/${examId}/unpublish`,
+        method: Methods.PATCH
+    }),
     getAllUsers: {
         url: `${API_BASE_URL}/api/users`,
         method: Methods.GET

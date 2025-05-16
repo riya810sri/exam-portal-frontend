@@ -39,10 +39,15 @@ import {
   ArrowBack,
   CheckCircle,
   Help,
-  AccessTime
+  AccessTime,
+  Visibility,
+  VisibilityOff
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
+
+// Import API_BASE_URL from endpoints
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL;
 
 const ManageExamQuestions = () => {
   const { examId } = useParams();
@@ -74,6 +79,11 @@ const ManageExamQuestions = () => {
     message: '',
     severity: 'success'
   });
+  
+  // Get user data to check admin status
+  const userData = localStorage.getItem('user');
+  const user = userData ? JSON.parse(userData) : null;
+  const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
 
   // Fetch exam details and questions
   useEffect(() => {
@@ -186,20 +196,18 @@ const ManageExamQuestions = () => {
         return;
       }
       
-      // Prepare the updated question data based on the actual structure expected by the API
+      // Prepare the updated question data according to the API structure
       const updatedQuestionData = {
         questionText: editFormData.question,
         options: editFormData.options,
-        correctAnswer: editFormData.options[editFormData.correctOption], // Store the actual answer text
-        type: "MCQ" // Make sure to preserve the type
+        correctAnswer: editFormData.options[editFormData.correctOption] // Store the actual answer text
       };
       
       console.log('Updating question:', currentQuestion._id, updatedQuestionData);
       
-      // Make API request to update the question
-      // Path adjusted to match the backend API structure
+      // Make API request to update the question using the correct endpoint
       await apiRequest({
-        url: `${EndPOINTS.examFetch.url}/${examId}/questions/${currentQuestion._id}`,
+        url: `${API_BASE_URL}/api/questions/${currentQuestion._id}`,
         method: 'PUT'
       }, updatedQuestionData, {
         headers: {
@@ -263,10 +271,9 @@ const ManageExamQuestions = () => {
       
       console.log('Deleting question:', questionToDelete._id);
       
-      // Make API request to delete the question
-      // Path adjusted to match the backend API structure
+      // Make API request to delete the question using the correct endpoint
       await apiRequest({
-        url: `${EndPOINTS.examFetch.url}/${examId}/questions/${questionToDelete._id}`,
+        url: `${API_BASE_URL}/api/questions/${questionToDelete._id}`,
         method: 'DELETE'
       }, null, {
         headers: {
@@ -311,6 +318,72 @@ const ManageExamQuestions = () => {
     navigate('/available-exams');
   };
 
+  const handlePublishExam = async () => {
+    try {
+      console.log("Publishing exam with ID:", examId);
+      const sessionId = localStorage.getItem("sessionId");
+      if (!sessionId) {
+        setError('Authentication required. Please log in again.');
+        navigate('/login');
+        return;
+      }
+
+      // Use the correct endpoint from config with proper method (PATCH)
+      await apiRequest(EndPOINTS.examPublish(examId), null, {
+        headers: {
+          Authorization: sessionId
+        }
+      });
+
+      setExam({ ...exam, status: "PUBLISHED", isPublished: true });
+      setNotification({
+        open: true,
+        message: 'Exam published successfully',
+        severity: 'success'
+      });
+    } catch (error) {
+      console.error('Error publishing exam:', error);
+      setNotification({
+        open: true,
+        message: 'Failed to publish exam: ' + (error.message || 'Unknown error'),
+        severity: 'error'
+      });
+    }
+  };
+
+  const handleUnpublishExam = async () => {
+    try {
+      console.log("Unpublishing exam with ID:", examId);
+      const sessionId = localStorage.getItem("sessionId");
+      if (!sessionId) {
+        setError('Authentication required. Please log in again.');
+        navigate('/login');
+        return;
+      }
+
+      // Use the correct endpoint from config with proper method (PATCH)
+      await apiRequest(EndPOINTS.examUnpublish(examId), null, {
+        headers: {
+          Authorization: sessionId
+        }
+      });
+
+      setExam({ ...exam, status: "APPROVED", isPublished: false });
+      setNotification({
+        open: true,
+        message: 'Exam unpublished successfully',
+        severity: 'success'
+      });
+    } catch (error) {
+      console.error('Error unpublishing exam:', error);
+      setNotification({
+        open: true,
+        message: 'Failed to unpublish exam: ' + (error.message || 'Unknown error'),
+        severity: 'error'
+      });
+    }
+  };
+
   if (loading) {
     return (
       <Container maxWidth="lg" sx={{ mt: 4, mb: 4, textAlign: 'center' }}>
@@ -353,9 +426,28 @@ const ManageExamQuestions = () => {
         </Button>
       </Box>
 
-      {/* Exam Info Card */}
+      {/* Exam Info Card with Publication Status */}
       {exam && (
-        <Card sx={{ mb: 4 }}>
+        <Card sx={{ mb: 4, position: 'relative' }}>
+          {/* Publication Status Indicator */}
+          {exam.status === "PUBLISHED" || exam.isPublished ? (
+            <Chip
+              label="Published"
+              color="info"
+              size="small"
+              icon={<Visibility />}
+              sx={{ position: 'absolute', top: 16, right: 16 }}
+            />
+          ) : exam.status === "APPROVED" ? (
+            <Chip
+              label="Unpublished"
+              color="default"
+              size="small"
+              icon={<VisibilityOff />}
+              sx={{ position: 'absolute', top: 16, right: 16 }}
+            />
+          ) : null}
+
           <CardContent>
             <Typography variant="h5" gutterBottom>
               {exam.title}
@@ -382,6 +474,33 @@ const ManageExamQuestions = () => {
                 size="small"
               />
             </Box>
+
+            {/* Publication Status Actions */}
+            {isAdmin && (
+              <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
+                {exam.status === "PUBLISHED" || exam.isPublished ? (
+                  <Button
+                    variant="outlined"
+                    color="warning"
+                    onClick={handleUnpublishExam}
+                    startIcon={<VisibilityOff />}
+                    size="small"
+                  >
+                    Unpublish Exam
+                  </Button>
+                ) : exam.status === "APPROVED" ? (
+                  <Button
+                    variant="outlined"
+                    color="success"
+                    onClick={handlePublishExam}
+                    startIcon={<Visibility />}
+                    size="small"
+                  >
+                    Publish Exam
+                  </Button>
+                ) : null}
+              </Box>
+            )}
           </CardContent>
         </Card>
       )}
