@@ -481,6 +481,16 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
                 Manage Exam
               </Button>
               
+              {/* Add Edit Exam button here */}
+              <Button
+                variant="contained"
+                color="info"
+                onClick={() => navigate(`/edit-exam/${exam._id}`)}
+                startIcon={<Edit />}
+              >
+                Edit Exam
+              </Button>
+              
               {isExamPublished(exam) && (
                 <Button
                   variant="contained"

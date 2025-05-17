@@ -262,6 +262,10 @@ const AvailableExams = () => {
     }
   };
 
+  const handleEditExam = (examId) => {
+    navigate(`/edit-exam/${examId}`);
+  };
+
   const getExamStatus = (exam) => {
     const now = new Date();
     const startDate = new Date(exam.startDate);
@@ -535,6 +539,7 @@ const AvailableExams = () => {
                     exam={exam}
                     handleDelete={isAdmin ? handleDeleteExam : undefined}
                     showDeleteButton={isAdmin}
+                    onEdit={() => handleEditExam(exam._id)} // Pass the exam ID to the edit handler
                   />
                 </div>
               </Fade>

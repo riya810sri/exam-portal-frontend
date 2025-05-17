@@ -120,5 +120,9 @@ export const EndPOINTS = {
     checkExamEligibility: (examId) => ({
         url: `${API_BASE_URL}/api/exam-attendance/${examId}/eligibility`,
         method: Methods.GET
-    })
+    }),
+    updateExam: (examId) => ({
+        url: `${API_BASE_URL}/api/exams/${examId}`,
+        method: Methods.PUT
+    }),
 }

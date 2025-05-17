@@ -37,6 +37,7 @@ import ExamsList from './pages/ExamsList.jsx'
 import OTPVerification from './pages/OTPVerification.jsx'
 import ManageExamQuestions from './pages/ManageExamQuestions.jsx'
 import { SnackbarProvider } from 'notistack'
+import EditExam from './pages/EditExam.jsx'
 
 // Routes that should not display header and footer
 const noHeaderFooterRoutes = ['/attend-exam'];
@@ -256,6 +257,15 @@ useEffect(() => {
           <ProtectedAdminRoute>
             <Layout>
               <ManageExamQuestions />
+            </Layout>
+          </ProtectedAdminRoute>
+        } />
+        
+        {/* Add route for editing an exam */}
+        <Route path="/edit-exam/:examId" element={
+          <ProtectedAdminRoute>
+            <Layout>
+              <EditExam />
             </Layout>
           </ProtectedAdminRoute>
         } />
