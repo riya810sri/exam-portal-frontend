@@ -127,7 +127,11 @@ const Login = () => {
                                 Register Here
                             </a>
                         </p>
-                       
+                        <p className='text-xs sm:text-sm text-gray-600 mt-2'>
+                            <a href='/forgot-password' className='text-blue-500 hover:underline'>
+                                Forgot Password?
+                            </a>
+                        </p>
                     </div>
                 </form>
             </div>

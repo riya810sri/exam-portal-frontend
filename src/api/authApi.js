@@ -126,6 +126,90 @@ export const sendOTP = async (email) => {
   }
 };
 
+// Request password reset
+export const requestPasswordReset = async (email) => {
+  try {
+    console.log('Requesting password reset for:', email);
+    const response = await axios.post(
+      `${API_BASE_URL}/api/auth/forgot-password`,
+      { email },
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+    console.log('Password reset request response:', response.data);
+    return response.data;
+  } catch (error) {
+    console.error('Password reset request error:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+// Verify OTP for password reset
+export const verifyPasswordResetOTP = async (email, otp) => {
+  try {
+    console.log('Verifying password reset OTP:', { email, otp });
+    const response = await axios.post(
+      `${API_BASE_URL}/api/auth/verify-reset-otp`,
+      { email, otp },
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+    console.log('Password reset OTP verification response:', response.data);
+    return response.data;
+  } catch (error) {
+    console.error('Password reset OTP verification error:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+// Resend OTP for password reset
+export const resendPasswordResetOTP = async (email) => {
+  try {
+    console.log('Resending password reset OTP for:', email);
+    const response = await axios.post(
+      `${API_BASE_URL}/api/auth/resend-reset-otp`,
+      { email },
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+    console.log('Resend password reset OTP response:', response.data);
+    return response.data;
+  } catch (error) {
+    console.error('Resend password reset OTP error:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+// Reset password using token
+export const resetPassword = async (resetData) => {
+  try {
+    console.log('Resetting password with token');
+    const response = await axios.post(
+      `${API_BASE_URL}/api/auth/reset-password`,
+      resetData,
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+    console.log('Password reset response:', response.data);
+    return response.data;
+  } catch (error) {
+    console.error('Password reset error:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
 // Check if user is authenticated
 export const isAuthenticated = () => {
   const sessionId = localStorage.getItem('sessionId');

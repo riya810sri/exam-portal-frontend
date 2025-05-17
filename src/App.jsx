@@ -38,6 +38,8 @@ import OTPVerification from './pages/OTPVerification.jsx'
 import ManageExamQuestions from './pages/ManageExamQuestions.jsx'
 import { SnackbarProvider } from 'notistack'
 import EditExam from './pages/EditExam.jsx'
+import ForgotPassword from './pages/ForgotPassword.jsx'
+import ResetPassword from './pages/ResetPassword.jsx'
 
 // Routes that should not display header and footer
 const noHeaderFooterRoutes = ['/attend-exam'];
@@ -269,6 +271,12 @@ useEffect(() => {
             </Layout>
           </ProtectedAdminRoute>
         } />
+        
+        {/* Forgot Password route */}
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        
+        {/* Reset Password route */}
+        <Route path="/reset-password" element={<ResetPassword />} />
         
         {/* Default redirect to dashboard or home */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
