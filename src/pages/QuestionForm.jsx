@@ -62,52 +62,85 @@ const QuestionForm = () => {
       console.log("Sending question data:", questionData);
       
       const sessionId = localStorage.getItem('sessionId');
+      if (!sessionId) {
+        alert('Authentication required. Please log in again.');
+        navigate('/login');
+        return;
+      }
       
-      const response = await apiRequest(EndPOINTS.questionForm, questionData, {
-        headers: {
-          'Authorization': sessionId,
-          'Content-Type': 'application/json'
-        }
-      });
-      
-      console.log("Response:", response);
-      
-      // Check for success message in the response
-      if (response && (response.success || response.message === "Questions created successfully")) {
-        // Update local state on success
-        setQuestions([...questions, question]);
-        setQuestion({
-          type: 'MCQ',
-          questionText: '',
-          options: [''],
-          correctAnswer: '',
+      // Enhanced error handling for adding questions to approved/unpublished exams
+      try {
+        console.log("Attempting to add question to exam:", examId);
+        
+        const response = await apiRequest(EndPOINTS.questionForm, questionData, {
+          headers: {
+            'Authorization': sessionId,
+            'Content-Type': 'application/json'
+          }
         });
         
-        // Show success message
-        alert("Question added successfully to database!");
-      } else {
-        throw new Error(response?.message || "Failed to add question");
+        console.log("Question add response:", response);
+        
+        // Check for success message in the response
+        if (response && (response.success || response.message === "Questions created successfully")) {
+          // Update local state on success
+          setQuestions([...questions, question]);
+          setQuestion({
+            type: 'MCQ',
+            questionText: '',
+            options: [''],
+            correctAnswer: '',
+          });
+          
+          // Show success message
+          alert("Question added successfully to database!");
+        } else {
+          throw new Error(response?.message || "Failed to add question");
+        }
+      } catch (initialError) {
+        console.error('Initial attempt failed:', initialError);
+        
+        // If the regular endpoint fails, try a special endpoint for approved exams
+        try {
+          console.log("Attempting alternative endpoint for unpublished exam");
+          
+          // Try a special endpoint for adding questions to approved exams
+          const alternativeEndpoint = {
+            url: `${import.meta.env.VITE_BACKEND_URL}/api/exams/approved/${examId}/questions`,
+            method: 'POST'
+          };
+          
+          const response = await apiRequest(alternativeEndpoint, questionData, {
+            headers: {
+              'Authorization': sessionId,
+              'Content-Type': 'application/json'
+            }
+          });
+          
+          console.log("Alternative endpoint response:", response);
+          
+          // Update local state on success
+          setQuestions([...questions, question]);
+          setQuestion({
+            type: 'MCQ',
+            questionText: '',
+            options: [''],
+            correctAnswer: '',
+          });
+          
+          // Show success message
+          alert("Question added successfully to unpublished exam!");
+          
+        } catch (fallbackError) {
+          console.error('Both attempts failed:', fallbackError);
+          // If both attempts fail, show the final error message
+          alert(`Failed to add question to database: ${fallbackError.message || "Unknown error"}`);
+        }
       }
     } catch (error) {
-      // Only show error alert if it's a real error, not a success message
-      console.error('Error creating question:', error);
-      
-      // Check if the error message actually indicates success
-      if (error.message === "Questions created successfully") {
-        // Update local state on success
-        setQuestions([...questions, question]);
-        setQuestion({
-          type: 'MCQ',
-          questionText: '',
-          options: [''],
-          correctAnswer: '',
-        });
-        
-        // Show success message
-        alert("Question added successfully to database!");
-      } else {
-        alert(`Failed to add question to database: ${error.message || "Unknown error"}`);
-      }
+      // Handle other unexpected errors
+      console.error('Error in handleAddQuestion:', error);
+      alert(`Failed to process question: ${error.message || "Unknown error"}`);
     }
   };
 

@@ -85,59 +85,111 @@ const ManageExamQuestions = () => {
   const user = userData ? JSON.parse(userData) : null;
   const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
 
-  // Fetch exam details and questions
-  useEffect(() => {
-    const fetchExamData = async () => {
-      try {
-        setLoading(true);
-        const sessionId = localStorage.getItem("sessionId");
-        
-        if (!sessionId) {
-          setError('Authentication required. Please log in again.');
-          navigate('/login');
-          return;
-        }
+  // A dedicated helper to check if an exam is published (used consistently through the app)
+  const isExamPublished = (exam) => {
+    // Check for various ways the backend might represent published status
+    if (exam.status === "PUBLISHED") return true;
+    if (exam.isPublished === true) return true;
+    if (exam.published === true) return true;
+    return false;
+  };
 
-        // Fetch exam details which contains the questions
-        const examResponse = await apiRequest(EndPOINTS.examDetails(examId), null, {
+  // Modified fetch function to handle both published and unpublished exams
+  const fetchExamData = async () => {
+    try {
+      setLoading(true);
+      const sessionId = localStorage.getItem("sessionId");
+      
+      if (!sessionId) {
+        setError('Authentication required. Please log in again.');
+        navigate('/login');
+        return;
+      }
+
+      // Debug: Log attempt to fetch exam data
+      console.log('ManageExamQuestions - Attempting to fetch exam with ID:', examId);
+
+      // If we're admin, try using the admin endpoint first for more access
+      let examResponse;
+      const isUserAdmin = user?.role === 'admin' || user?.isAdmin === true;
+      
+      try {
+        // First attempt: Try dedicated endpoint for approved exams if admin
+        if (isUserAdmin) {
+          console.log('Attempting to fetch exam as admin with special endpoint');
+          const approvedEndpoint = {
+            url: `${API_BASE_URL}/api/exams/approved/${examId}`,
+            method: 'GET'
+          };
+          
+          examResponse = await apiRequest(approvedEndpoint, null, {
+            headers: {
+              Authorization: sessionId
+            }
+          });
+          
+          if (examResponse) {
+            console.log('Successfully fetched exam as admin with approved endpoint');
+          }
+        }
+      } catch (error) {
+        console.log('Admin-specific endpoint failed, falling back to regular endpoint', error);
+      }
+      
+      // If admin-specific fetch failed or user is not admin, try regular endpoint
+      if (!examResponse) {
+        examResponse = await apiRequest(EndPOINTS.examDetails(examId), null, {
           headers: {
             Authorization: sessionId
           }
         });
-        
-        console.log('Exam response:', examResponse);
-        setExam(examResponse);
-
-        // Extract questions from the exam response based on the actual structure
-        let questionsList = [];
-        
-        if (examResponse?.sections?.mcqs && Array.isArray(examResponse.sections.mcqs)) {
-          // If questions are in sections.mcqs array
-          questionsList = examResponse.sections.mcqs;
-          console.log('Found questions in sections.mcqs:', questionsList.length);
-        } else if (examResponse?.questions && Array.isArray(examResponse.questions)) {
-          // Fallback to questions array if it exists
-          questionsList = examResponse.questions;
-          console.log('Found questions in questions array:', questionsList.length);
-        } else if (Array.isArray(examResponse)) {
-          // If the response itself is an array of questions
-          questionsList = examResponse;
-          console.log('Response is an array of questions:', questionsList.length);
-        }
-        
-        console.log('Final questions list:', questionsList);
-        setQuestions(questionsList);
-      } catch (error) {
-        console.error('Error fetching exam data:', error);
-        setError('Failed to load exam data. Please try again later.');
-        if (error.response && error.response.status === 401) {
-          navigate('/login');
-        }
-      } finally {
-        setLoading(false);
       }
-    };
+      
+      console.log('ManageExamQuestions - Exam response:', examResponse);
+      console.log('ManageExamQuestions - Exam status:', examResponse?.status);
+      console.log('ManageExamQuestions - Exam isPublished:', examResponse?.isPublished);
+      
+      // Set the exam in state
+      setExam(examResponse);
 
+      // Extract questions from the exam response based on the actual structure
+      let questionsList = [];
+      
+      if (examResponse?.sections?.mcqs && Array.isArray(examResponse.sections.mcqs)) {
+        // If questions are in sections.mcqs array
+        questionsList = examResponse.sections.mcqs;
+        console.log('ManageExamQuestions - Found questions in sections.mcqs:', questionsList.length);
+      } else if (examResponse?.questions && Array.isArray(examResponse.questions)) {
+        // Fallback to questions array if it exists
+        questionsList = examResponse.questions;
+        console.log('ManageExamQuestions - Found questions in questions array:', questionsList.length);
+      } else if (Array.isArray(examResponse)) {
+        // If the response itself is an array of questions
+        questionsList = examResponse;
+        console.log('ManageExamQuestions - Response is an array of questions:', questionsList.length);
+      }
+      
+      console.log('ManageExamQuestions - Final questions list:', questionsList);
+      setQuestions(questionsList);
+    } catch (error) {
+      console.error('ManageExamQuestions - Error fetching exam data:', error);
+      console.error('ManageExamQuestions - Error details:', {
+        message: error.message,
+        status: error?.response?.status,
+        data: error?.response?.data
+      });
+      
+      setError('Failed to load exam data. Please try again later.');
+      if (error.response && error.response.status === 401) {
+        navigate('/login');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fetch exam details and questions
+  useEffect(() => {
     fetchExamData();
   }, [examId, navigate]);
 
