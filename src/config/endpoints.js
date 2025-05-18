@@ -16,6 +16,19 @@ export const EndPOINTS = {
         url : `${API_BASE_URL}/api/auth/register`,
         method : Methods.POST
     },
+    // Admin 2FA login endpoints
+    ADMIN_LOGIN_INITIATE: {
+        url: `${API_BASE_URL}/api/auth/admin/generate-otp`,
+        method: Methods.POST
+    },
+    ADMIN_VERIFY_OTP: {
+        url: `${API_BASE_URL}/api/auth/admin/verify-otp`,
+        method: Methods.POST
+    },
+    SEND_ADMIN_OTP: {
+        url: `${API_BASE_URL}/api/auth/admin/generate-otp`,
+        method: Methods.POST
+    },
     CREATEEXAM :{
         url : `${API_BASE_URL}/api/exams`,
         method : Methods.POST

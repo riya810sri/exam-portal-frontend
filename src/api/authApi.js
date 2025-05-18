@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { EndPOINTS } from '../config/endpoints';
+import { apiRequest } from '../config/api';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000'; 
 
@@ -36,6 +38,67 @@ export const loginUser = async (credentials) => {
     const response = await axios.post(`${API_BASE_URL}/api/auth/login`, credentials);
     return response.data;
   } catch (error) {
+    throw error;
+  }
+};
+
+// Admin login - First step (credentials verification and OTP generation)
+export const adminLoginInitiate = async (credentials) => {
+  try {
+    console.log('Initiating admin login for:', credentials.email);
+    
+    // Use apiRequest with the endpoint from EndPOINTS
+    const response = await apiRequest(EndPOINTS.ADMIN_LOGIN_INITIATE, credentials);
+    
+    console.log('Admin login initiation response:', response);
+    return response;
+  } catch (error) {
+    console.error('Admin login initiation error:', error.response?.data || error.message);
+    throw error;
+  }
+};
+
+// Admin login - Second step (OTP verification)
+export const adminVerifyOTP = async (email, otp, preSessionId) => {
+  try {
+    // Enhanced logging for debugging
+    console.log('Admin OTP verification params:', { 
+      email, 
+      otp, 
+      preSessionId
+    });
+    
+    // Ensure we have all required parameters
+    if (!email || !otp || !preSessionId) {
+      console.error('Missing required parameters for admin OTP verification');
+      throw new Error('Missing required parameters for verification');
+    }
+    
+    // Use direct axios call to have more control over the request structure
+    const response = await axios.post(
+      `${API_BASE_URL}/api/auth/admin/verify-otp`,
+      { 
+        email, 
+        otp, 
+        preSessionId 
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+    
+    console.log('Admin OTP verification successful:', response.data);
+    return response.data;
+  } catch (error) {
+    // Enhanced error logging with structured details
+    console.error('Admin OTP verification error:', {
+      status: error.response?.status,
+      statusText: error.response?.statusText,
+      message: error.response?.data?.message || error.message,
+      data: error.response?.data
+    });
     throw error;
   }
 };
