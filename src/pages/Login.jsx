@@ -288,7 +288,13 @@ const Login = () => {
     // Complete the login process
     const completeLogin = (sessionId, user) => {
         // Store user data and token
-        const expiryTime = Date.now() + 3600000; // 1 hour
+        // Set different expiry times based on user type:
+        // Admin: 1 hour
+        // Normal user: 24 hours
+        const expiryTime = user.isAdmin === true 
+            ? Date.now() + 3600000  // 1 hour for admins
+            : Date.now() + 86400000; // 24 hours for normal users
+            
         localStorage.setItem("sessionId", sessionId);
         localStorage.setItem("token", sessionId); 
         localStorage.setItem('user', JSON.stringify(user));

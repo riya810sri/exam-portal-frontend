@@ -14,7 +14,7 @@ import {
 } from '@mui/material';
 import {
   ArrowForward, ArrowBack, Check, Delete, Add, Timer, Help,
-  FirstPage, LastPage, Refresh
+  FirstPage, LastPage, Refresh, SkipNext, WarningAmber
 } from '@mui/icons-material';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
@@ -86,6 +86,57 @@ const NavigationButton = styled(Button)(({ theme }) => ({
   padding: theme.spacing(1, 3),
 }));
 
+// New styled component for question number buttons in the left sidebar
+const QuestionNumberButton = styled(Button)(({ theme, status }) => {
+  // Define colors based on question status
+  const getStatusStyles = () => {
+    switch(status) {
+      case 'answered':
+        return {
+          bgcolor: '#4caf50',
+          color: '#fff',
+          '&:hover': {
+            bgcolor: '#3d8b40'
+          }
+        };
+      case 'skipped':
+        return {
+          bgcolor: '#ff9800',
+          color: '#fff',
+          '&:hover': {
+            bgcolor: '#f57c00'
+          }
+        };
+      case 'unanswered':
+      default:
+        return {
+          bgcolor: '#f44336',
+          color: '#fff',
+          '&:hover': {
+            bgcolor: '#d32f2f'
+          }
+        };
+    }
+  };
+
+  return {
+    minWidth: '48px',
+    width: '48px',
+    height: '48px',
+    margin: '6px',
+    borderRadius: '50%',
+    padding: '0',
+    fontWeight: 'bold',
+    fontSize: '16px',
+    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
+    transition: 'all 0.2s ease',
+    '&:hover': {
+      transform: 'scale(1.08)',
+    },
+    ...getStatusStyles()
+  };
+});
+
 const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivateSecurityMode }) => {
   const { examId } = useParams();
   const navigate = useNavigate();
@@ -104,6 +155,10 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const [results, setResults] = useState(null);
   const [timeLeft, setTimeLeft] = useState(null);
   const [examTitle, setExamTitle] = useState("");
+  // Track skipped questions
+  const [skippedQuestions, setSkippedQuestions] = useState({});
+  // Flag to check if submission is allowed
+  const [canSubmit, setCanSubmit] = useState(false);
 
   // Pagination state for admin view
   const [page, setPage] = useState(1);
@@ -123,6 +178,31 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const handlePageChange = (event, value) => {
     setPage(value);
   };
+
+  // Check if all questions have been answered
+  useEffect(() => {
+    if (questions.length > 0) {
+      const allAnswered = questions.every(q => userAnswers[q._id]);
+      setCanSubmit(allAnswered);
+      
+      // Log for debugging
+      console.log(`Submission status: ${allAnswered ? 'Can submit' : 'Cannot submit yet'}`);
+      if (!allAnswered) {
+        console.log('Unanswered questions:', questions.filter(q => !userAnswers[q._id]).map(q => q._id));
+      }
+    }
+  }, [questions, userAnswers]);
+
+  // Get question status for color-coding
+  const getQuestionStatus = useCallback((questionId) => {
+    if (userAnswers[questionId]) {
+      return 'answered';
+    } else if (skippedQuestions[questionId]) {
+      return 'skipped';
+    } else {
+      return 'unanswered';
+    }
+  }, [userAnswers, skippedQuestions]);
 
   // Activate security mode when exam starts for non-admin users
   useEffect(() => {
@@ -314,6 +394,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     if (isNewAttempt) {
       setUserAnswers({});
       setSubmittedAnswers({});
+      setSkippedQuestions({});
       setExamCompleted(false);
       setResults(null);
     }
@@ -350,16 +431,43 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     }
   };
 
+  // Immediately update the user answers
   const handleAnswerChange = (questionId, answer) => {
-    setUserAnswers((prev) => ({
+    // Immediately update the user answers
+    setUserAnswers(prev => ({
       ...prev,
       [questionId]: answer,
     }));
+    
+    // If this question was previously skipped, remove it from skipped list
+    if (skippedQuestions[questionId]) {
+      setSkippedQuestions(prev => {
+        const updated = { ...prev };
+        delete updated[questionId];
+        return updated;
+      });
+    }
   };
 
   const handlePrevious = () => {
     if (currentIndex > 0) {
       setCurrentIndex(currentIndex - 1);
+    }
+  };
+
+  // Handle skip question
+  const handleSkip = () => {
+    const currentQuestionId = questions[currentIndex]._id;
+    
+    // Mark the current question as skipped
+    setSkippedQuestions(prev => ({
+      ...prev,
+      [currentQuestionId]: true
+    }));
+    
+    // Move to the next question if not the last one
+    if (currentIndex < questions.length - 1) {
+      setCurrentIndex(currentIndex + 1);
     }
   };
   
@@ -610,6 +718,16 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
 
   const handleSubmit = useCallback(async () => {
     try {
+      // Check if all questions are answered
+      const allAnswered = questions.every(q => userAnswers[q._id]);
+      
+      if (!allAnswered) {
+        // Calculate unanswered questions
+        const unanswered = questions.filter(q => !userAnswers[q._id]).length;
+        alert(`You have ${unanswered} unanswered questions. Please answer all questions before submitting.`);
+        return;
+      }
+      
       setLoading(true);
       const sessionId = localStorage.getItem('sessionId');
       
@@ -1201,216 +1319,284 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
               ) : questions.length > 0 ? (
                 <Box sx={{ 
                   display: 'flex',
-                  flexDirection: 'column',
                   height: '100%'
                 }}>
-                  <LinearProgress
-                    variant="determinate"
-                    value={(currentIndex / questions.length) * 100}
-                    sx={{ 
-                      height: 3,
-                      bgcolor: 'rgba(25,118,210,0.08)',
-                      '& .MuiLinearProgress-bar': {
-                        background: 'linear-gradient(90deg, #1976d2, #42a5f5)'
-                      }
-                    }}
-                  />
-
+                  {/* Left sidebar with question navigation */}
                   <Box sx={{ 
-                    px: 3,
-                    py: 2,
-                    borderBottom: '1px solid rgba(0,0,0,0.08)',
-                    bgcolor: '#f8fafc'
+                    width: '100px',
+                    borderRight: '1px solid rgba(0,0,0,0.08)',
+                    bgcolor: '#f0f4f8',
+                    p: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    overflowY: 'auto'
                   }}>
-                    <Grid container spacing={2} alignItems="center">
-                      <Grid item xs={12} sm={8}>
+                    <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600, color: '#1976d2' }}>
+                      Questions
+                    </Typography>
+                    
+                    <Box sx={{ 
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      width: '100%',
+                      mb: 2
+                    }}>
+                      {questions.map((_, idx) => (
+                        <QuestionNumberButton
+                          key={idx}
+                          onClick={() => setCurrentIndex(idx)}
+                          status={getQuestionStatus(questions[idx]._id)}
+                          variant={currentIndex === idx ? "contained" : "outlined"}
+                        >
+                          {idx + 1}
+                        </QuestionNumberButton>
+                      ))}
+                    </Box>
+                    
+                    {/* Legend */}
+                    <Box sx={{ mt: 'auto', width: '150%', p: 1 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 1, textAlign: 'center' }}>
+                        Legend
+                      </Typography>
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                        <Box sx={{ width: 15, height: 12, borderRadius: '50%', bgcolor: '#4caf50', mr: 1 }}></Box>
+                        <Typography variant="caption">Answered</Typography>
+                      </Box>
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                        <Box sx={{ width: 15, height: 12, borderRadius: '50%', bgcolor: '#ff9800', mr: 1 }}></Box>
+                        <Typography variant="caption">Skipped</Typography>
+                      </Box>
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                        <Box sx={{ width: 15, height: 12, borderRadius: '50%', bgcolor: '#f44336', mr: 1 }}></Box>
+                        <Typography variant="caption">Unanswered</Typography>
+                      </Box>
+                    </Box>
+                  </Box>
+                  
+                  {/* Main content area */}
+                  <Box sx={{ 
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                  }}>
+                    <LinearProgress
+                      variant="determinate"
+                      value={(currentIndex / questions.length) * 100}
+                      sx={{ 
+                        height: 3,
+                        bgcolor: 'rgba(25,118,210,0.08)',
+                        '& .MuiLinearProgress-bar': {
+                          background: 'linear-gradient(90deg, #1976d2, #42a5f5)'
+                        }
+                      }}
+                    />
+
+                    <Box sx={{ 
+                      px: 3,
+                      py: 2,
+                      borderBottom: '1px solid rgba(0,0,0,0.08)',
+                      bgcolor: '#f8fafc'
+                    }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1976d2' }}>
+                          Question {currentIndex + 1} of {questions.length}
+                        </Typography>
+                        
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1976d2' }}>
-                            Question {currentIndex + 1} of {questions.length}
-                          </Typography>
                           <Chip
                             label={`${Object.keys(userAnswers).length}/${questions.length} Answered`}
                             size="small"
                             color="primary"
                             sx={{ height: '24px' }}
                           />
+                          
+                          {!canSubmit && (
+                            <Tooltip title="All questions must be answered before submitting">
+                              <Chip
+                                icon={<WarningAmber sx={{ fontSize: '16px' }} />}
+                                label="Complete all questions"
+                                size="small"
+                                color="warning"
+                                sx={{ height: '24px' }}
+                              />
+                            </Tooltip>
+                          )}
                         </Box>
-                      </Grid>
-                      <Grid item xs={12} sm={4} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                        <Box sx={{ 
-                          display: 'flex',
-                          gap: 1,
-                          '& .MuiChip-root': {
-                            minWidth: '40px',
-                            height: '32px',
-                            borderRadius: '8px',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            transition: 'all 0.2s ease',
-                            '&:hover': {
-                              transform: 'translateY(-1px)'
-                            }
-                          }
-                        }}>
-                          {questions.map((_, idx) => (
-                            <Chip
-                              key={idx}
-                              label={idx + 1}
-                              color={userAnswers[questions[idx]._id] ? "primary" : "default"}
-                              variant={currentIndex === idx ? "filled" : "outlined"}
-                              onClick={() => setCurrentIndex(idx)}
-                            />
-                          ))}
-                        </Box>
-                      </Grid>
-                    </Grid>
-                  </Box>
-
-                  <Box sx={{ 
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    overflow: 'auto',
-                    p: 3,
-                    bgcolor: '#f8fafc'
-                  }}>
-                    <QuestionPaper elevation={0}>
-                      <Typography 
-                        variant="h6" 
-                        gutterBottom
-                        sx={{
-                          color: '#1976d2',
-                          fontWeight: 600,
-                          mb: 3
-                        }}
-                      >
-                        {questions[currentIndex].questionText || questions[currentIndex].text}
-                      </Typography>
-
-                      <Box sx={{ flex: 1 }}>
-                        {questions[currentIndex].type === "MCQ" ? (
-                          <RadioGroup
-                            value={userAnswers[questions[currentIndex]._id] || ''}
-                            onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
-                          >
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                              {questions[currentIndex].options.map((opt, idx) => (
-                                <OptionButton
-                                  key={idx}
-                                  selected={userAnswers[questions[currentIndex]._id] === opt}
-                                  onClick={() => handleAnswerChange(questions[currentIndex]._id, opt)}
-                                >
-                                  <FormControlLabel
-                                    value={opt}
-                                    control={
-                                      <Radio 
-                                        sx={{
-                                          color: '#1976d2',
-                                          '&.Mui-checked': {
-                                            color: '#1976d2'
-                                          }
-                                        }}
-                                      />
-                                    }
-                                    label={opt}
-                                    sx={{ 
-                                      width: '100%',
-                                      m: 0,
-                                      '& .MuiTypography-root': {
-                                        color: userAnswers[questions[currentIndex]._id] === opt ? '#1976d2' : 'inherit'
-                                      }
-                                    }}
-                                  />
-                                </OptionButton>
-                              ))}
-                            </Box>
-                          </RadioGroup>
-                        ) : (
-                          <TextField
-                            fullWidth
-                            multiline
-                            rows={4}
-                            placeholder="Write your answer here..."
-                            variant="outlined"
-                            value={userAnswers[questions[currentIndex]._id] || ''}
-                            onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
-                            sx={{ 
-                              '& .MuiOutlinedInput-root': {
-                                bgcolor: '#ffffff',
-                                borderRadius: 2,
-                                '&:hover fieldset': {
-                                  borderColor: '#1976d2'
-                                },
-                                '&.Mui-focused fieldset': {
-                                  borderColor: '#1976d2'
-                                }
-                              }
-                            }}
-                          />
-                        )}
                       </Box>
-                    </QuestionPaper>
-                  </Box>
-
-                  <Box sx={{
-                    p: 2,
-                    borderTop: '1px solid rgba(0,0,0,0.08)',
-                    bgcolor: '#ffffff',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 2
-                  }}>
-                    <NavigationButton
-                      variant="outlined"
-                      onClick={handlePrevious}
-                      disabled={currentIndex === 0 || loading}
-                      startIcon={<ArrowBack />}
-                      color="primary"
-                    >
-                      Previous
-                    </NavigationButton>
-
-                    <Box sx={{ 
-                      display: 'flex', 
-                      alignItems: 'center',
-                      gap: 1
-                    }}>
-                      <Typography variant="body2" color="textSecondary">
-                        Question
-                      </Typography>
-                      <Chip
-                        label={`${currentIndex + 1} / ${questions.length}`}
-                        size="small"
-                        variant="outlined"
-                        color="primary"
-                      />
                     </Box>
 
-                    <NavigationButton
-                      variant="contained"
-                      onClick={currentIndex === questions.length - 1 ? handleSubmit : handleNext}
-                      disabled={!userAnswers[questions[currentIndex]?._id] || loading}
-                      endIcon={currentIndex === questions.length - 1 ? <Check /> : <ArrowForward />}
-                      color="primary"
-                    >
-                      {loading ? (
-                        <>
-                          Processing 
-                          <CircularProgress 
-                            size={16} 
-                            sx={{ 
-                              ml: 1,
-                              color: 'white'
-                            }} 
-                          />
-                        </>
-                      ) : currentIndex === questions.length - 1 ? (
-                        "Complete Exam"
-                      ) : (
-                        "Next"
-                      )}
-                    </NavigationButton>
+                    <Box sx={{ 
+                      flex: 1,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      overflow: 'auto',
+                      p: 3,
+                      bgcolor: '#f8fafc'
+                    }}>
+                      <QuestionPaper elevation={0}>
+                        <Typography 
+                          variant="h6" 
+                          gutterBottom
+                          sx={{
+                            color: '#1976d2',
+                            fontWeight: 600,
+                            mb: 3
+                          }}
+                        >
+                          {questions[currentIndex].questionText || questions[currentIndex].text}
+                        </Typography>
+
+                        <Box sx={{ flex: 1 }}>
+                          {questions[currentIndex].type === "MCQ" ? (
+                            <RadioGroup
+                              value={userAnswers[questions[currentIndex]._id] || ''}
+                              onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
+                            >
+                              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                                {questions[currentIndex].options.map((opt, idx) => (
+                                  <OptionButton
+                                    key={idx}
+                                    selected={userAnswers[questions[currentIndex]._id] === opt}
+                                    onClick={() => handleAnswerChange(questions[currentIndex]._id, opt)}
+                                  >
+                                    <FormControlLabel
+                                      value={opt}
+                                      control={
+                                        <Radio 
+                                          sx={{
+                                            color: '#1976d2',
+                                            '&.Mui-checked': {
+                                              color: '#1976d2'
+                                            }
+                                          }}
+                                        />
+                                      }
+                                      label={opt}
+                                      sx={{ 
+                                        width: '100%',
+                                        m: 0,
+                                        '& .MuiTypography-root': {
+                                          color: userAnswers[questions[currentIndex]._id] === opt ? '#1976d2' : 'inherit'
+                                        }
+                                      }}
+                                    />
+                                  </OptionButton>
+                                ))}
+                              </Box>
+                            </RadioGroup>
+                          ) : (
+                            <TextField
+                              fullWidth
+                              multiline
+                              rows={4}
+                              placeholder="Write your answer here..."
+                              variant="outlined"
+                              value={userAnswers[questions[currentIndex]._id] || ''}
+                              onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
+                              sx={{ 
+                                '& .MuiOutlinedInput-root': {
+                                  bgcolor: '#ffffff',
+                                  borderRadius: 2,
+                                  '&:hover fieldset': {
+                                    borderColor: '#1976d2'
+                                  },
+                                  '&.Mui-focused fieldset': {
+                                    borderColor: '#1976d2'
+                                  }
+                                }
+                              }}
+                            />
+                          )}
+                        </Box>
+                      </QuestionPaper>
+                    </Box>
+
+                    <Box sx={{
+                      p: 2,
+                      borderTop: '1px solid rgba(0,0,0,0.08)',
+                      bgcolor: '#ffffff',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 2
+                    }}>
+                      <NavigationButton
+                        variant="outlined"
+                        onClick={handlePrevious}
+                        disabled={currentIndex === 0 || loading}
+                        startIcon={<ArrowBack />}
+                        color="primary"
+                      >
+                        Previous
+                      </NavigationButton>
+
+                      <Box sx={{ display: 'flex', gap: 2 }}>
+                        <Button
+                          variant="outlined"
+                          color="warning"
+                          onClick={handleSkip}
+                          disabled={loading}
+                          startIcon={<SkipNext />}
+                        >
+                          Skip
+                        </Button>
+                        
+                        {currentIndex === questions.length - 1 && (
+                          <Button
+                            variant="contained"
+                            onClick={handleSubmit}
+                            disabled={!canSubmit || loading}
+                            color="success"
+                            startIcon={<Check />}
+                          >
+                            {loading ? (
+                              <>
+                                Submitting
+                                <CircularProgress 
+                                  size={16} 
+                                  sx={{ 
+                                    ml: 1,
+                                    color: 'white'
+                                  }} 
+                                />
+                              </>
+                            ) : (
+                              "Submit Exam"
+                            )}
+                          </Button>
+                        )}
+
+                        {currentIndex < questions.length - 1 && (
+                          <NavigationButton
+                            variant="contained"
+                            onClick={handleNext}
+                            disabled={!userAnswers[questions[currentIndex]?._id] || loading}
+                            endIcon={<ArrowForward />}
+                            color="primary"
+                          >
+                            {loading ? (
+                              <>
+                                Processing 
+                                <CircularProgress 
+                                  size={16} 
+                                  sx={{ 
+                                    ml: 1,
+                                    color: 'white'
+                                  }} 
+                                />
+                              </>
+                            ) : (
+                              "Next"
+                            )}
+                          </NavigationButton>
+                        )}
+                      </Box>
+                    </Box>
                   </Box>
                 </Box>
               ) : (
