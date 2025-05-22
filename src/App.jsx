@@ -40,6 +40,7 @@ import { SnackbarProvider } from 'notistack'
 import EditExam from './pages/EditExam.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
+import AdminExamHistory from './pages/AdminExamHistory.jsx';
 
 // Routes that should not display header and footer
 const noHeaderFooterRoutes = ['/attend-exam'];
@@ -259,6 +260,15 @@ useEffect(() => {
           <ProtectedAdminRoute>
             <Layout>
               <ManageExamQuestions />
+            </Layout>
+          </ProtectedAdminRoute>
+        } />
+        
+        {/* Admin Exam History route */}
+        <Route path="/admin/exam-history" element={
+          <ProtectedAdminRoute>
+            <Layout>
+              <AdminExamHistory />
             </Layout>
           </ProtectedAdminRoute>
         } />

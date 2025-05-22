@@ -400,6 +400,12 @@ const AdminDashboard = () => {
                       description="View completed exams & results"
                     />
                     <ActionCard 
+                      to="/admin/exam-history"
+                      icon={<Assessment sx={{ color: '#f44336' }} />}
+                      title="All Users' Exam History"
+                      description="View history records for all users"
+                    />
+                    <ActionCard 
                       to="/exam-dashboard"
                       icon={<Dashboard sx={{ color: '#795548' }} />}
                       title="Exam Dashboard"

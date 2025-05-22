@@ -79,9 +79,11 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const fetchExamData = useCallback(async () => {
     try {
       setLoading(true);
+      console.log('Fetching exam data with isNewAttempt:', isNewAttempt);
       
-      // Use examAttendanceApi for consistent error handling
-      const response = await examAttendanceApi.getExamDetails(examId);
+      // Use the enhanced examAttendanceApi service for consistent error handling
+      // This will automatically handle canceling in-progress attempts when isNewAttempt=true
+      const response = await examAttendanceApi.getExamDetails(examId, isNewAttempt);
       
       if (response.data) {
         setExamStatus(response.data);
@@ -105,6 +107,35 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
         } catch (historyError) {
           console.error('Error fetching attempt history:', historyError);
         }
+      } else if (error.response?.data?.error === 'DuplicateKeyError') {
+        // Special handling for duplicate key errors
+        console.error('DuplicateKeyError detected, attempting recovery...');
+        
+        try {
+          // Attempt to cancel any in-progress attempts and retry
+          await examAttendanceApi.cancelInProgressAttempt(examId);
+          
+          // If this was supposed to be a new attempt, initialize it
+          if (isNewAttempt) {
+            await examAttendanceApi.startNewAttempt(examId);
+          }
+          
+          // Try again after cleanup
+          const retryResponse = await examAttendanceApi.getExamDetails(examId, false);
+          if (retryResponse.data) {
+            setExamStatus(retryResponse.data);
+            await fetchQuestion(currentPage);
+          }
+        } catch (retryError) {
+          console.error('Recovery attempt failed:', retryError);
+          enqueueSnackbar('Failed to start exam. Please try again later.', {
+            variant: 'error',
+            anchorOrigin: {
+              vertical: 'top',
+              horizontal: 'center',
+            }
+          });
+        }
       } else {
         // For other errors
         enqueueSnackbar(error.response?.data?.message || 'Failed to fetch exam details', {
@@ -118,7 +149,7 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     } finally {
       setLoading(false);
     }
-  }, [examId, currentPage, enqueueSnackbar]);
+  }, [examId, currentPage, isNewAttempt, enqueueSnackbar]);
   
   // Fetch exam data and check for max attempts on component mount
   useEffect(() => {
@@ -147,7 +178,7 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const fetchQuestion = async (pageNumber) => {
     try {
       setLoading(true);
-      const sessionId = localStorage.getItem('examSessionId');
+      const sessionId = localStorage.getItem('sessionId'); // Using sessionId instead of examSessionId
       
       if (!sessionId) {
         enqueueSnackbar('Session expired. Please login again to continue.', {
@@ -158,8 +189,8 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
         return;
       }
       
-      // Use examAttendanceApi for consistency
-      const response = await examAttendanceApi.getExamQuestion(examId, pageNumber);
+      // Use examAttendanceApi for consistency - pass isNewAttempt flag
+      const response = await examAttendanceApi.getExamQuestion(examId, pageNumber, isNewAttempt);
       
       // Standardized check for max attempts
       if (response && (
@@ -239,38 +270,14 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     
     try {
       setSubmitting(true);
+      console.log(`Submitting answer with isNewAttempt: ${isNewAttempt}`);
       
-      // Get sessionId from localStorage
-      const sessionId = localStorage.getItem('sessionId');
-      
-      if (!sessionId) {
-        enqueueSnackbar('You must be logged in to submit answers', {
-          variant: 'error',
-          anchorOrigin: { vertical: 'top', horizontal: 'center' }
-        });
-        setSubmitting(false);
-        return;
-      }
-      
-      // Prepare request data and headers
-      const requestData = {
-        questionId: currentQuestion._id,
-        selectedAnswer: selectedAnswer,
-        // Include newAttempt flag if this is a second attempt
-        ...(isNewAttempt && { newAttempt: true })
-      };
-      
-      console.log('Submitting answer:', requestData);
-      
-      const response = await apiRequest(
-        EndPOINTS.answerSubmit(examId),
-        requestData,
-        {
-          headers: {
-            'Authorization': sessionId,
-            'Content-Type': 'application/json'
-          }
-        }
+      // Use our updated API function that properly handles newAttempt parameter
+      const response = await examAttendanceApi.submitAnswer(
+        examId,
+        currentQuestion._id,
+        selectedAnswer,
+        isNewAttempt
       );
       
       console.log('Answer submission response:', response);
@@ -301,22 +308,50 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const handleCompleteExam = async () => {
     try {
       setSubmitting(true);
+      console.log(`Completing exam with ID: ${examId}, isNewAttempt: ${isNewAttempt}`);
+      
+      // Use examAttendanceApi for consistent error handling and proper newAttempt parameter
+      const response = await examAttendanceApi.completeExam(examId, isNewAttempt);
+      
+      console.log('Exam completion response:', response);
+      
+      if (response) {
+        // Exit full-screen mode when exam is completed
+        if (!isAdmin) {
+          deactivateSecurityMode();
+        }
+        
+        // Navigate to results page immediately after completion
+        navigate(`/exam-results/${examId}${isNewAttempt ? '?newAttempt=true' : ''}`);
+      }
+    } catch (err) {
+      console.error('Error completing exam:', err);
+      enqueueSnackbar('Failed to complete exam. Please try again.', {
+        variant: 'error',
+        anchorOrigin: { vertical: 'top', horizontal: 'center' }
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  
+  // Delete exam when max attempts reached
+  const deleteExamOnMaxAttempts = useCallback(async () => {
+    try {
+      if (!maxAttemptsReached) return;
       
       // Get sessionId from localStorage
       const sessionId = localStorage.getItem('sessionId');
       
       if (!sessionId) {
-        setSubmitting(false);
         return;
       }
       
-      console.log('Completing exam with ID:', examId);
-      
-      const requestData = isNewAttempt ? { newAttempt: true } : {};
+      console.log('Deleting exam due to maximum attempts reached:', examId);
       
       const response = await apiRequest(
-        EndPOINTS.completeExam(examId),
-        requestData, 
+        EndPOINTS.deleteExam(examId),
+        null, 
         {
           headers: {
             'Authorization': sessionId,
@@ -325,19 +360,24 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
         }
       );
       
-      console.log('Exam completion response:', response);
+      console.log('Exam deletion response:', response);
       
-      if (response) {
-        alert('Exam completed successfully!');
-        // Navigate to results page immediately after completion
-        navigate(`/exam-results/${examId}`);
-      }
+      enqueueSnackbar('Exam was automatically deleted after maximum attempts reached.', {
+        variant: 'info',
+        anchorOrigin: { vertical: 'top', horizontal: 'center' }
+      });
+      
     } catch (err) {
-      console.error('Error completing exam:', err);
-    } finally {
-      setSubmitting(false);
+      console.error('Error deleting exam after max attempts:', err);
     }
-  };
+  }, [examId, maxAttemptsReached, enqueueSnackbar]);
+  
+  // Trigger exam deletion when max attempts are detected
+  useEffect(() => {
+    if (maxAttemptsReached) {
+      deleteExamOnMaxAttempts();
+    }
+  }, [maxAttemptsReached, deleteExamOnMaxAttempts]);
   
   // Format score as percentage
   const formatScore = (score, total) => {

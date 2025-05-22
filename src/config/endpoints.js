@@ -78,6 +78,12 @@ export const EndPOINTS = {
         method:Methods.GET
     }),
     
+    // Endpoint to cancel in-progress exam attempts
+    cancelInProgressAttempt: (examId) => ({
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/cancel-in-progress`,
+        method: Methods.POST
+    }),
+    
     deleteExam:(examId) =>({
         url:`${API_BASE_URL}/api/exams/${examId}`,
         method:Methods.DELETE
@@ -91,9 +97,10 @@ export const EndPOINTS = {
         method: Methods.GET
     }),
     examAttend: (examId, page = 1, limit = 1) => ({
-        url: `${API_BASE_URL}/api/exam-attendance/${examId}/attend?page=${page}&limit=${limit}`,
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/new-attempt`,
         method: Methods.GET
     }),
+    // attend?page=${page}&limit=${limit}
     examHistory : {
         url:`${API_BASE_URL}/api/admin/exam-history`,
         method:Methods.GET
@@ -128,6 +135,11 @@ export const EndPOINTS = {
     },
     getActiveExams: {
         url: `${API_BASE_URL}/api/admin/active-exams`,
+        method: Methods.GET
+    },
+    // Admin exam history endpoint
+    adminExamHistory: {
+        url: `${API_BASE_URL}/api/exam-attendance/admin/history`,
         method: Methods.GET
     },
     checkExamEligibility: (examId) => ({

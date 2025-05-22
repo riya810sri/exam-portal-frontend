@@ -179,6 +179,16 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       setLoadingAttempts(true);
       console.log("Starting exam with ID:", exam._id);
       
+      // First attempt to cancel any in-progress attempts to prevent DuplicateKeyError
+      try {
+        const examAttendanceApi = await import('../api/examAttendanceApi').then(module => module.default);
+        await examAttendanceApi.cancelInProgressAttempt(exam._id);
+        console.log("Successfully canceled any in-progress attempts");
+      } catch (cancelError) {
+        console.warn("Attempt to cancel in-progress attempts (non-critical):", cancelError.message);
+        // Continue anyway - the endpoint might be unavailable but we can still try
+      }
+      
       const response = await apiRequest(EndPOINTS.examAttend(exam._id), null, {
         headers: {
           Authorization: sessionId
@@ -197,23 +207,60 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       if (error.message && error.message.includes('403')) {
         setExamPassed(true);
         setOpenDialog(true);
+      } else if (error.response?.data?.error === 'DuplicateKeyError' || 
+                 (error.response?.data?.message && error.response.data.message.includes("already have an attempt"))) {
+        // If we still get a DuplicateKeyError, try emergency recovery
+        console.error("DuplicateKeyError detected, attempting emergency recovery");
+        try {
+          const examAttendanceApi = await import('../api/examAttendanceApi').then(module => module.default);
+          await examAttendanceApi.cancelInProgressAttempt(exam._id);
+          
+          // Retry after cleanup
+          const retryResponse = await apiRequest(EndPOINTS.examAttend(exam._id), null, {
+            headers: {
+              Authorization: sessionId
+            }
+          });
+          
+          console.log("Exam start retry response:", retryResponse);
+          setOpenDialog(true);
+          setIsSecondAttempt(attemptCount === 1);
+        } catch (retryError) {
+          console.error('Emergency recovery failed:', retryError);
+          alert("The system detected you already have an exam in progress. Please try again in a few minutes or contact support if the issue persists.");
+        }
       } else {
         console.error('Error starting exam:', error);
-        alert(`Error: ${error.message || 'Failed to start exam'}`);
+        alert(`Error: ${error.response?.data?.message || error.message || 'Failed to start exam'}`);
       }
     } finally {
       setLoadingAttempts(false);
     }
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     setOpenDialog(false);
 
     if (examPassed) {
       return;
     }
 
+    // First cancel all in-progress attempts before navigation
+    try {
+      setLoadingAttempts(true);
+      // Import and use the examAttendanceApi
+      const examAttendanceApi = await import('../api/examAttendanceApi').then(module => module.default);
+      await examAttendanceApi.cancelAllInProgressAttempts();
+      console.log("Successfully canceled all in-progress attempts before navigating to exam");
+    } catch (cancelError) {
+      console.warn("Attempt to cancel in-progress attempts failed:", cancelError.message);
+      // Continue anyway - we'll handle recovery in the exam page if needed
+    } finally {
+      setLoadingAttempts(false);
+    }
+
     if (isSecondAttempt) {
+      // Use the direct path to trigger the new-attempt endpoint
       navigate(`/attend-exam/${exam._id}?newAttempt=true`);
     } else {
       navigate(`/attend-exam/${exam._id}`);
