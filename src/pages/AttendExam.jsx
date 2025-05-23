@@ -37,7 +37,7 @@ import {
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
 
-const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivateSecurityMode }) => {
+const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivateSecurityMode, examSubmitted: propExamSubmitted }) => {
   const { examId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -54,6 +54,7 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [examSubmitted, setExamSubmitted] = useState(false); // Track when exam is submitted
   const [timeRemaining, setTimeRemaining] = useState(0);
   const [maxAttemptsReached, setMaxAttemptsReached] = useState(false);
   const [attemptHistory, setAttemptHistory] = useState([]);
@@ -63,7 +64,101 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const user = JSON.parse(localStorage.getItem("user"));
   const isAdmin = securityIsAdmin ?? user?.role === "admin";
   
-  // Activate security mode when exam starts
+  // Handler for when user presses Escape to exit full-screen
+  const handleEscapeFullScreen = useCallback(() => {
+    console.log('Escape key pressed, handling exam submission');
+    // Call completeExam with isEscapeTriggered=true
+    handleCompleteExam(true);
+  }, []);
+  
+  // Automatically enter full-screen mode when mounting the component and activating security mode
+  useEffect(() => {
+    // Skip for admin users
+    if (isAdmin || maxAttemptsReached || examResult) {
+      return;
+    }
+
+    // Function to request full-screen mode
+    const requestFullScreen = async () => {
+      try {
+        console.log('Attempting to enter full-screen mode...');
+        const element = document.documentElement;
+        
+        // Try all possible browser-specific methods
+        if (element.requestFullscreen) {
+          await element.requestFullscreen();
+        } else if (element.mozRequestFullScreen) { // Firefox
+          await element.mozRequestFullScreen();
+        } else if (element.webkitRequestFullscreen) { // Chrome, Safari
+          await element.webkitRequestFullscreen();
+        } else if (element.msRequestFullscreen) { // IE/Edge
+          await element.msRequestFullscreen();
+        }
+        
+        // Activate security mode
+        activateSecurityMode();
+        
+        console.log('Successfully requested full-screen mode');
+        
+        // Click handler to request full-screen on user interaction
+        const handleDocumentClick = () => {
+          if (!document.fullscreenElement && 
+              !document.mozFullScreenElement && 
+              !document.webkitFullscreenElement && 
+              !document.msFullscreenElement) {
+            requestFullScreen().catch(err => console.error('Error in click full-screen request:', err));
+          }
+        };
+        
+        // Add click handler to document for browsers that require user interaction
+        document.addEventListener('click', handleDocumentClick, { once: true });
+        
+        return () => {
+          document.removeEventListener('click', handleDocumentClick);
+        };
+      } catch (error) {
+        console.error('Failed to enter full-screen mode:', error);
+      }
+    };
+
+    // Auto-retry mechanism for full-screen
+    let retryCount = 0;
+    const maxRetries = 3;
+    
+    const attemptFullScreen = () => {
+      if (retryCount < maxRetries) {
+        if (!document.fullscreenElement && 
+            !document.mozFullScreenElement && 
+            !document.webkitFullscreenElement && 
+            !document.msFullscreenElement) {
+          requestFullScreen()
+            .catch(error => console.error('Full-screen request failed:', error));
+          retryCount++;
+          setTimeout(attemptFullScreen, 1000); // Try again after 1 second
+        }
+      } else {
+        // Show a more prominent notification after several failed attempts
+        enqueueSnackbar('Please click anywhere on the screen to enter full-screen mode', {
+          variant: 'warning',
+          anchorOrigin: { vertical: 'top', horizontal: 'center' },
+          autoHideDuration: 10000, // Keep visible for longer
+        });
+      }
+    };
+    
+    // Initial attempt with a small delay to ensure DOM is ready
+    setTimeout(() => {
+      attemptFullScreen();
+    }, 500);
+    
+    // Clean up
+    return () => {
+      // Deactivate security mode when component unmounts
+      deactivateSecurityMode();
+    };
+  }, [examId, isAdmin, maxAttemptsReached, examResult, activateSecurityMode, deactivateSecurityMode, enqueueSnackbar]);
+  
+  // Original effect for security mode (keeping for compatibility)
   useEffect(() => {
     if (!isAdmin && examId && !maxAttemptsReached && !examResult) {
       activateSecurityMode();
@@ -272,7 +367,10 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
       setSubmitting(true);
       console.log(`Submitting answer with isNewAttempt: ${isNewAttempt}`);
       
-      // Use our updated API function that properly handles newAttempt parameter
+      // Set global flag for ExamSecurityMode to detect intentional auto-exit
+      window.autoExitFullScreenTriggered = true;
+      
+      // First submit the answer
       const response = await examAttendanceApi.submitAnswer(
         examId,
         currentQuestion._id,
@@ -282,9 +380,54 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
       
       console.log('Answer submission response:', response);
       
+      // Exit full-screen mode after submission
+      if (!isAdmin) {
+        try {
+          console.log('[AUTO-EXIT] Exiting full-screen mode after answer submission');
+          deactivateSecurityMode();
+          
+          // Exit using all available browser APIs
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            await document.webkitExitFullscreen();
+          } else if (document.mozCancelFullScreen) {
+            await document.mozCancelFullScreen();
+          } else if (document.msExitFullscreen) {
+            await document.msExitFullscreen();
+          }
+        } catch (fsError) {
+          console.error('[AUTO-EXIT] Error during full-screen exit:', fsError);
+        }
+      }
+      
       // Navigate to next question
       if (currentPage < examStatus.totalPages) {
         fetchQuestion(currentPage + 1);
+        
+        // Re-enter full-screen after loading next question
+        setTimeout(() => {
+          if (!isAdmin) {
+            try {
+              window.autoExitFullScreenTriggered = false;
+              activateSecurityMode();
+              
+              const element = document.documentElement;
+              if (element.requestFullscreen) {
+                element.requestFullscreen();
+              } else if (element.mozRequestFullScreen) {
+                element.mozRequestFullScreen();
+              } else if (element.webkitRequestFullscreen) {
+                element.webkitRequestFullscreen();
+              } else if (element.msRequestFullscreen) {
+                element.msRequestFullscreen();
+              }
+            } catch (fsError) {
+              console.error('[AUTO-REENTRY] Error re-entering full-screen:', fsError);
+              activateSecurityMode();
+            }
+          }
+        }, 500);
       }
     } catch (err) {
       console.error('Error submitting answer:', err);
@@ -305,10 +448,72 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   };
   
   // Complete the exam
-  const handleCompleteExam = async () => {
+  const handleCompleteExam = async (isEscapeTriggered = false) => {
     try {
       setSubmitting(true);
-      console.log(`Completing exam with ID: ${examId}, isNewAttempt: ${isNewAttempt}`);
+      console.log(`Completing exam with ID: ${examId}, isNewAttempt: ${isNewAttempt}, isEscapeTriggered: ${isEscapeTriggered}`);
+      
+      // Mark exam as submitted first
+      setExamSubmitted(true);
+      
+      // Immediately exit full-screen mode before any API calls
+      if (!isAdmin) {
+        // First call deactivateSecurityMode to ensure security mode is disabled
+        deactivateSecurityMode();
+        
+        // Exit full-screen using all available browser methods for maximum compatibility
+        try {
+          console.log('[EXAM-SUBMISSION] Exiting full-screen mode...');
+          
+          // Get current full-screen state for logging
+          const initialFullScreenState = !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+          );
+          
+          console.log(`[EXAM-SUBMISSION] Initial full-screen state: ${initialFullScreenState ? 'active' : 'inactive'}`);
+          
+          if (initialFullScreenState) {
+            // Set global flag to prevent auto re-entry from security component
+            window.autoExitFullScreenTriggered = true;
+            
+            // Try all possible browser-specific methods with proper error handling
+            if (document.exitFullscreen) {
+              await document.exitFullscreen().catch(err => {
+                console.warn('[EXAM-SUBMISSION] Standard exitFullscreen error:', err);
+              });
+              console.log('[EXAM-SUBMISSION] Standard exitFullscreen completed');
+            } else if (document.webkitExitFullscreen) {
+              await document.webkitExitFullscreen();
+              console.log('[EXAM-SUBMISSION] Webkit exitFullscreen completed');
+            } else if (document.mozCancelFullScreen) {
+              await document.mozCancelFullScreen();
+              console.log('[EXAM-SUBMISSION] Mozilla exitFullscreen completed');
+            } else if (document.msExitFullscreen) {
+              await document.msExitFullscreen();
+              console.log('[EXAM-SUBMISSION] Microsoft exitFullscreen completed');
+            }
+            
+            // Add a small delay to allow browser to process the exit request
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          
+          // Verify exit was successful
+          const finalFullScreenState = !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+          );
+          
+          console.log(`[EXAM-SUBMISSION] Full-screen exit verification: ${finalFullScreenState ? 'failed' : 'successful'}`);
+        } catch (fsError) {
+          console.error('[EXAM-SUBMISSION] Error exiting fullscreen:', fsError);
+          // Continue with submission even if full-screen exit fails
+        }
+      }
       
       // Use examAttendanceApi for consistent error handling and proper newAttempt parameter
       const response = await examAttendanceApi.completeExam(examId, isNewAttempt);
@@ -316,19 +521,53 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
       console.log('Exam completion response:', response);
       
       if (response) {
-        // Exit full-screen mode when exam is completed
-        if (!isAdmin) {
-          deactivateSecurityMode();
+        // Show success message if not already shown by the security component
+        if (!isEscapeTriggered) {
+          enqueueSnackbar('Exam submitted successfully!', {
+            variant: 'success',
+            anchorOrigin: {
+              vertical: 'top',
+              horizontal: 'center',
+            }
+          });
         }
         
-        // Navigate to results page immediately after completion
-        navigate(`/exam-results/${examId}${isNewAttempt ? '?newAttempt=true' : ''}`);
+        // Double-check fullscreen exit before navigation
+        setTimeout(() => {
+          if (!isAdmin && (
+            document.fullscreenElement || 
+            document.webkitFullscreenElement || 
+            document.mozFullScreenElement || 
+            document.msFullscreenElement
+          )) {
+            try {
+              console.log('[EXAM-SUBMISSION] Final full-screen exit check before navigation');
+              if (document.exitFullscreen) {
+                document.exitFullscreen().catch(err => console.warn('Final exit fullscreen error:', err));
+              } else if (document.webkitExitFullscreen) {
+                document.webkitExitFullscreen();
+              } else if (document.mozCancelFullScreen) {
+                document.mozCancelFullScreen();
+              } else if (document.msExitFullscreen) {
+                document.msExitFullscreen();
+              }
+            } catch (err) {
+              console.warn('Error in final fullscreen exit attempt:', err);
+            }
+          }
+          
+          navigate(`/exam-results/${examId}${isNewAttempt ? '?newAttempt=true' : ''}`);
+        }, 2000); // Reduced from 5000ms to 2000ms for better user experience while still showing the message
       }
     } catch (err) {
       console.error('Error completing exam:', err);
+      setExamSubmitted(false); // Reset if there was an error
       enqueueSnackbar('Failed to complete exam. Please try again.', {
         variant: 'error',
-        anchorOrigin: { vertical: 'top', horizontal: 'center' }
+        anchorOrigin: {
+          vertical: 'top',
+          horizontal: 'center',
+        }
       });
     } finally {
       setSubmitting(false);
@@ -774,6 +1013,220 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     );
   };
 
+  // Render exit button overlay
+  const renderExitButtonOverlay = () => {
+    if (!examSubmitted) return null;
+    
+    return (
+      <Box
+        sx={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.8)',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 9999,
+        }}
+      >
+        <Paper
+          elevation={6}
+          sx={{
+            p: 5,
+            borderRadius: 3,
+            width: { xs: '90%', sm: '70%', md: '50%', lg: '40%' },
+            textAlign: 'center',
+            backgroundColor: '#ffffff',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 3
+          }}
+        >
+          <Done sx={{ fontSize: 60, color: '#2e7d32', mb: 1 }} />
+          <Typography variant="h4" sx={{ color: '#1a237e', mb: 1 }}>
+            Exam Submitted Successfully!
+          </Typography>
+          <Typography variant="body1" sx={{ mb: 3 }}>
+            You will be redirected to your results shortly...
+          </Typography>
+          
+          <Box sx={{ 
+            display: 'flex', 
+            flexDirection: { xs: 'column', sm: 'row' },
+            gap: 2, 
+            width: '100%',
+            justifyContent: 'center'
+          }}>
+            <Button
+              variant="outlined"
+              size="large"
+              onClick={handleExitExam}
+              startIcon={<ArrowBack />}
+              sx={{
+                borderColor: '#d32f2f',
+                color: '#d32f2f',
+                px: 5,
+                py: 1.5,
+                borderRadius: 2,
+                fontSize: '1.1rem',
+                fontWeight: 600,
+                '&:hover': {
+                  borderColor: '#b71c1c',
+                  backgroundColor: 'rgba(211, 47, 47, 0.04)',
+                  transform: 'translateY(-2px)',
+                },
+                transition: 'all 0.3s ease'
+              }}
+            >
+              Exit Exam
+            </Button>
+            
+            <Button
+              variant="contained"
+              size="large"
+              onClick={handleManualExit}
+              endIcon={<ArrowForward />}
+              sx={{
+                bgcolor: '#1a237e',
+                px: 5,
+                py: 1.5,
+                borderRadius: 2,
+                fontSize: '1.1rem',
+                fontWeight: 600,
+                boxShadow: '0 4px 8px rgba(0,0,0,0.2)',
+                '&:hover': {
+                  bgcolor: '#283593',
+                  transform: 'translateY(-2px)',
+                  boxShadow: '0 6px 12px rgba(0,0,0,0.3)',
+                },
+                transition: 'all 0.3s ease'
+              }}
+            >
+              View Results
+            </Button>
+          </Box>
+        </Paper>
+      </Box>
+    );
+  };
+
+  // Exit exam without viewing results
+  const handleExitExam = () => {
+    console.log('Exiting exam without viewing results');
+    
+    // Ensure we're out of full-screen mode
+    if (!isAdmin) {
+      // Deactivate security mode
+      deactivateSecurityMode();
+      
+      // Exit full-screen using all available browser methods
+      try {
+        console.log('Attempting to exit full-screen mode on exam exit...');
+        
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(err => console.warn('Exit fullscreen error:', err));
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+          document.mozCancelFullScreen();
+        } else if (document.msExitFullscreen) {
+          document.msExitFullscreen();
+        }
+      } catch (fsError) {
+        console.error('Error exiting fullscreen on exam exit:', fsError);
+      }
+    }
+    
+    // Navigate back to available exams page
+    navigate('/available-exams');
+    
+    // Show notification
+    enqueueSnackbar('You have successfully exited the exam', {
+      variant: 'info',
+      anchorOrigin: {
+        vertical: 'top',
+        horizontal: 'center',
+      }
+    });
+  };
+  
+  // Manual exit handler (for button in overlay)
+  const handleManualExit = () => {
+    // Ensure we're out of full-screen mode
+    if (!isAdmin) {
+      // First call deactivateSecurityMode to ensure security mode is disabled
+      deactivateSecurityMode();
+      
+      // Then manually exit full-screen using all available browser methods for redundancy
+      try {
+        console.log('Attempting to exit full-screen mode on manual exit...');
+        
+        // Try all possible browser-specific methods
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(err => console.warn('Exit fullscreen error:', err));
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+          document.mozCancelFullScreen();
+        } else if (document.msExitFullscreen) {
+          document.msExitFullscreen();
+        }
+        
+        // Force isFullScreen state to false via DOM check
+        const isCurrentlyFullScreen = !!(
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement
+        );
+        
+        console.log('Full-screen status after manual exit attempt:', isCurrentlyFullScreen ? 'still in full-screen' : 'successfully exited');
+      } catch (fsError) {
+        console.error('Error exiting fullscreen on manual exit:', fsError);
+      }
+    }
+    
+    // Navigate to results page
+    navigate(`/exam-results/${examId}${isNewAttempt ? '?newAttempt=true' : ''}`);
+  };
+
+  // Handle Escape key press
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleEscapeFullScreen();
+      }
+    };
+    
+    document.addEventListener('keydown', handleKeyDown);
+    
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [handleEscapeFullScreen]);
+
+  // Update internal state when examSubmitted changes
+  useEffect(() => {
+    // Send the updated examSubmitted state to the HOC whenever it changes
+    if (examSubmitted) {
+      // Create a custom event to notify the withExamSecurity HOC about exam submission
+      const event = new CustomEvent('examSubmitted', { detail: { examId, submitted: true } });
+      document.dispatchEvent(event);
+      
+      // Also set the global flag to prevent auto re-entry from security component
+      window.autoExitFullScreenTriggered = true;
+      window.examSubmittedFlag = true;
+      
+      console.log('[AttendExam] Exam submitted status updated and notified');
+    }
+  }, [examSubmitted, examId]);
+
   if (loading && !currentQuestion && !examResult && !maxAttemptsReached) {
     return (
       <Container 
@@ -814,6 +1267,7 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     }}>
       {maxAttemptsReached ? renderMaxAttemptsReachedView() :
         examStatus?.completed ? renderResultView() : renderExamInterface()}
+      {renderExitButtonOverlay()}
     </Box>
   );
 };

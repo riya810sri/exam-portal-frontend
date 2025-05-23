@@ -28,4 +28,4 @@ const useExamSecurity = ({ isAdmin = false }) => {
   };
 };
 
-export default useExamSecurity; 
+export default useExamSecurity;
