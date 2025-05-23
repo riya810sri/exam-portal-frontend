@@ -86,55 +86,52 @@ const NavigationButton = styled(Button)(({ theme }) => ({
   padding: theme.spacing(1, 3),
 }));
 
-// New styled component for question number buttons in the left sidebar
-const QuestionNumberButton = styled(Button)(({ theme, status }) => {
-  // Define colors based on question status
-  const getStatusStyles = () => {
-    switch(status) {
-      case 'answered':
-        return {
-          bgcolor: '#4caf50', // Green for answered questions
-          color: '#fff',
-          '&:hover': {
-            bgcolor: '#3d8b40'
-          }
-        };
-      case 'remind':
-        return {
-          bgcolor: '#ffeb3b', // Yellow for "remind me" questions
-          color: '#212121',
-          '&:hover': {
-            bgcolor: '#fdd835'
-          }
-        };
-      case 'skipped':
-      case 'unanswered':
-      default:
-        return {
-          bgcolor: '#f44336', // Red for unanswered/skipped questions
-          color: '#fff',
-          '&:hover': {
-            bgcolor: '#d32f2f'
-          }
-        };
-    }
-  };
+// Updated styled component for question number buttons with specified background colors
+const QuestionNumberButton = styled(Button)(({ theme, status, current }) => {
+  let backgroundColor, textColor, hoverBackgroundColor;
+
+  switch(status) {
+    case 'answered':
+      backgroundColor = '#4caf50'; // Green
+      textColor = '#ffffff';
+      hoverBackgroundColor = '#3d8b40'; // Darker Green
+      break;
+    case 'remind':
+      backgroundColor = '#ffeb3b'; // Yellow
+      textColor = '#212121'; // Dark text for yellow background
+      hoverBackgroundColor = '#fdd835'; // Darker Yellow
+      break;
+    case 'skipped':
+    case 'unanswered':
+    default:
+      backgroundColor = '#f44336'; // Red
+      textColor = '#ffffff';
+      hoverBackgroundColor = '#d32f2f'; // Darker Red
+      break;
+  }
 
   return {
-    minWidth: '48px',
-    width: '48px',
-    height: '48px',
+    minWidth: '42px',
+    width: '42px',
+    height: '42px',
     margin: '6px',
     borderRadius: '50%',
-    padding: '0',
+    padding: 0,
     fontWeight: 'bold',
     fontSize: '16px',
-    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-    transition: 'all 0.2s ease',
+    backgroundColor: backgroundColor,
+    color: textColor,
+    // Styling for the current question (border, shadow, transform)
+    // without overriding the status-based background color.
+    boxShadow: current ? '0 4px 12px rgba(0,0,0,0.3)' : '0 2px 5px rgba(0,0,0,0.1)',
+    transform: current ? 'scale(1.1)' : 'scale(1)',
+    border: current ? `2px solid ${theme.palette.common.white}` : 'none',
+    transition: 'all 0.3s ease',
     '&:hover': {
-      transform: 'scale(1.08)',
-    },
-    ...getStatusStyles()
+      backgroundColor: hoverBackgroundColor,
+      transform: current ? 'scale(1.15)' : 'scale(1.1)', // Slightly different hover scale for current
+      boxShadow: current ? '0 6px 15px rgba(0,0,0,0.35)' : '0 4px 8px rgba(0,0,0,0.15)',
+    }
   };
 });
 
