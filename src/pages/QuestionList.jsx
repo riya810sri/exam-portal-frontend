@@ -789,7 +789,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
           passed: completeResponse.result === "pass" ? true : completeResponse.passed
         });
         
-        alert(completeResponse.message || "Exam completed successfully!");
+        
       }
     } catch (error) {
       console.error("Error completing exam:", error);

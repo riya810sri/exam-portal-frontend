@@ -14,6 +14,7 @@ import { Alert } from '@mui/material';
 const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }) => {
   const [isFullScreen, setIsFullScreen] = useState(false);
   const { enqueueSnackbar } = useSnackbar();
+  
   // Track if exam has been submitted to prevent multiple notifications
   const [isExamSubmitted, setIsExamSubmitted] = useState(examSubmitted || false);
 
@@ -22,6 +23,12 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     if (examSubmitted) {
       console.log('[ExamSecurityMode] Exam submitted status received from parent');
       setIsExamSubmitted(true);
+      window.examSubmittedFlag = true;
+      
+      // Force exit fullscreen when exam is submitted
+      if (checkFullScreenState()) {
+        exitFullScreen();
+      }
     }
   }, [examSubmitted]);
 
@@ -40,8 +47,8 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
 
   // Function to enter full-screen mode
   const enterFullScreen = useCallback(async () => {
-    // Don't attempt if already in full-screen mode
-    if (checkFullScreenState()) {
+    // Don't attempt if already in full-screen mode or if exam is submitted
+    if (checkFullScreenState() || isExamSubmitted || window.examSubmittedFlag) {
       return;
     }
     
@@ -75,9 +82,9 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         }
       });
     }
-  }, [checkFullScreenState, enqueueSnackbar]);
+  }, [checkFullScreenState, enqueueSnackbar, isExamSubmitted]);
 
-  // Function to exit full-screen mode
+  // Function to exit full-screen mode with robust error handling
   const exitFullScreen = useCallback(async () => {
     // Don't attempt if not in full-screen mode
     if (!checkFullScreenState()) {
@@ -88,7 +95,9 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       console.log('[ExamSecurityMode] Exiting full-screen mode');
       
       if (document.exitFullscreen) {
-        await document.exitFullscreen();
+        await document.exitFullscreen().catch(err => {
+          console.warn('[ExamSecurityMode] Standard exit fullscreen error:', err);
+        });
       } else if (document.mozCancelFullScreen) {
         await document.mozCancelFullScreen();
       } else if (document.webkitExitFullscreen) {
@@ -97,10 +106,43 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         await document.msExitFullscreen();
       }
       
-      // Update state after a short delay
-      setTimeout(() => {
-        checkFullScreenState();
-      }, 100);
+      // Add a delay to allow the browser to process the exit request
+      await new Promise(resolve => setTimeout(resolve, 300));
+      
+      // Verify exit was successful
+      const isStillFullscreen = !!(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement
+      );
+      
+      // If still in fullscreen, try an alternative approach
+      if (isStillFullscreen) {
+        console.log('[ExamSecurityMode] First exit attempt failed, trying fallback...');
+        
+        // Force the body element to lose focus which can help exit fullscreen in some browsers
+        if (document.body) {
+          document.body.blur();
+        }
+        
+        // Try again with direct approach
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+          document.mozCancelFullScreen();
+        } else if (document.msExitFullscreen) {
+          document.msExitFullscreen();
+        }
+        
+        // Final verification after a short delay
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      
+      // Update internal state
+      checkFullScreenState();
       
     } catch (error) {
       console.error('[ExamSecurityMode] Failed to exit full-screen:', error);
@@ -109,7 +151,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
 
   // Handle keyboard shortcuts
   const handleKeyDown = useCallback((event) => {
-    if (!isActive || isAdmin) return;
+    if (!isActive || isAdmin || isExamSubmitted) return;
 
     // Allow Escape key to exit full-screen
     if (event.key === 'Escape') {
@@ -119,7 +161,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       return;
     }
 
-    // Prevent common shortcuts
+    // Prevent common shortcuts that could be used to cheat
     if (
       (event.ctrlKey && event.key === 'c') || // Copy
       (event.ctrlKey && event.key === 'x') || // Cut
@@ -139,11 +181,11 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
 
     // Track the last key pressed
     window.lastKeyPressed = event.key;
-  }, [isActive, isAdmin, enqueueSnackbar]);
+  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar]);
 
   // Handle context menu (right-click)
   const handleContextMenu = useCallback((event) => {
-    if (!isActive || isAdmin) return;
+    if (!isActive || isAdmin || isExamSubmitted) return;
     event.preventDefault();
     enqueueSnackbar('Right-click is disabled during the exam', { 
       variant: 'warning',
@@ -152,36 +194,37 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         horizontal: 'center',
       }
     });
-  }, [isActive, isAdmin, enqueueSnackbar]);
+  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar]);
 
-  // Handle full-screen change
+  // Handle full-screen change event
   const handleFullScreenChange = useCallback(() => {
     // Update current full-screen state
     const isCurrentlyFullScreen = checkFullScreenState();
     
     console.log('[ExamSecurityMode] Full-screen state changed:', isCurrentlyFullScreen ? 'entered' : 'exited');
 
-    // Create a flag to determine if this is an intentional auto-exit from answer submission
-    const isAutoExitFromAnswerSubmission = window.autoExitFullScreenTriggered === true;
+    // Check various flags to determine if this is an intentional exit
+    const isAutoExitFromSubmission = window.autoExitFullScreenTriggered === true;
+    const isExamSubmittedGlobally = window.examSubmittedFlag === true;
+    const wasEscapePressed = window.lastKeyPressed === 'Escape';
     
-    // Only process further if exam is active and we've exited full-screen
+    console.log('[ExamSecurityMode] Exit flags:', {
+      isAutoExit: isAutoExitFromSubmission,
+      isSubmitted: isExamSubmittedGlobally || isExamSubmitted,
+      wasEscapePressed
+    });
+    
+    // Only process further if we've exited fullscreen and need to take action
     if (isActive && !isAdmin && !isCurrentlyFullScreen) {
-      // Check if the most recent key pressed was Escape
-      const wasEscapePressed = window.lastKeyPressed === 'Escape';
-      console.log('[ExamSecurityMode] Exit caused by Escape key?', wasEscapePressed);
-      console.log('[ExamSecurityMode] Exit caused by answer submission?', isAutoExitFromAnswerSubmission);
-      
-      // Don't re-enter if intentional auto-exit from answer submission
-      if (isAutoExitFromAnswerSubmission) {
-        console.log('[ExamSecurityMode] Allowing auto-exit from answer submission');
-        // Reset the auto-exit flag after processing
+      // Don't re-enter if exam is submitted or it's an intentional exit
+      if (isAutoExitFromSubmission || isExamSubmittedGlobally || isExamSubmitted) {
+        console.log('[ExamSecurityMode] Allowing fullscreen exit due to submission');
         window.autoExitFullScreenTriggered = false;
         return;
       }
       
       if (!wasEscapePressed && !isExamSubmitted) {
         // Re-enter full-screen if accidentally exited and not via Escape key
-        // but only if the exam hasn't been submitted yet
         console.log('[ExamSecurityMode] Auto re-entering full-screen mode');
         enterFullScreen();
         enqueueSnackbar('Please remain in full-screen mode during the exam', { 
@@ -191,46 +234,35 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
             horizontal: 'center',
           }
         });
-      } else if (wasEscapePressed) {
+      } else if (wasEscapePressed && !isExamSubmitted) {
         // Clear the last key pressed
         window.lastKeyPressed = null;
         
-        // If the user manually exited via Escape and it's not already submitted
-        if (!isExamSubmitted) {
-          console.log('[ExamSecurityMode] Escape key exit detected - submitting exam');
-          setIsExamSubmitted(true);
-          
-          // Call the onExit callback to notify parent component
-          if (typeof onExit === 'function') {
-            onExit();
-          }
-          
-          // Show success message in normal screen mode
-          enqueueSnackbar('Exam submitted successfully!', {
-            variant: 'success',
-            anchorOrigin: {
-              vertical: 'top',
-              horizontal: 'center',
-            }
-          });
+        // If user manually exited via Escape and exam isn't already submitted
+        console.log('[ExamSecurityMode] Escape key exit detected - notifying parent');
+        setIsExamSubmitted(true);
+        window.examSubmittedFlag = true;
+        
+        // Call the onExit callback to notify parent component
+        if (typeof onExit === 'function') {
+          onExit();
         }
       }
     }
   }, [isActive, isAdmin, isExamSubmitted, enterFullScreen, checkFullScreenState, enqueueSnackbar, onExit]);
 
-  // Set up full-screen listeners and enter full-screen mode when component mounts
+  // Set up event listeners when component mounts or security mode activates
   useEffect(() => {
-    // Check if we should be in security mode
-    if (!isActive || isAdmin) {
-      exitFullScreen();
+    // Don't do anything if security mode is disabled, user is admin, or exam is submitted
+    if (!isActive || isAdmin || isExamSubmitted || window.examSubmittedFlag) {
+      // Ensure we're out of fullscreen mode if needed
+      if (checkFullScreenState()) {
+        exitFullScreen();
+      }
       return;
     }
 
-    console.log('[ExamSecurityMode] Setting up security mode');
-    
-    // Initial check of full-screen state
-    const initialFullScreenCheck = checkFullScreenState();
-    console.log('[ExamSecurityMode] Initial full-screen state:', initialFullScreenCheck);
+    console.log('[ExamSecurityMode] Setting up security mode event listeners');
     
     // Add event listeners
     document.addEventListener('keydown', handleKeyDown);
@@ -241,7 +273,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     document.addEventListener('MSFullscreenChange', handleFullScreenChange);
     
     // Enter full-screen mode if not already in it
-    if (!initialFullScreenCheck) {
+    if (!checkFullScreenState()) {
       // Try entering after a small delay to ensure DOM is fully ready
       setTimeout(() => {
         console.log('[ExamSecurityMode] Initial full-screen request');
@@ -249,12 +281,14 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       }, 500);
     }
 
-    // Cleanup function
+    // Cleanup function to remove event listeners and exit fullscreen
     return () => {
       console.log('[ExamSecurityMode] Cleaning up security mode');
       
-      // Exit full-screen mode if we were the ones who entered it
-      exitFullScreen();
+      // Exit full-screen mode if active
+      if (checkFullScreenState()) {
+        exitFullScreen();
+      }
       
       // Remove event listeners
       document.removeEventListener('keydown', handleKeyDown);
@@ -266,7 +300,8 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     };
   }, [
     isActive, 
-    isAdmin, 
+    isAdmin,
+    isExamSubmitted,
     exitFullScreen, 
     enterFullScreen,
     handleFullScreenChange, 
@@ -275,20 +310,22 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     checkFullScreenState
   ]);
 
-  // Listen for exam submission events from AttendExam
+  // Listen for custom exam submission events
   useEffect(() => {
     const handleExamSubmittedEvent = (event) => {
       if (event.detail && event.detail.submitted) {
         console.log('[ExamSecurityMode] Exam submitted event received:', event.detail);
         setIsExamSubmitted(true);
+        window.examSubmittedFlag = true;
         
-        // Ensure we exit full-screen mode when the exam is submitted
+        // Ensure we exit full-screen mode immediately
         if (checkFullScreenState()) {
           exitFullScreen();
         }
       }
     };
     
+    // Add event listener for custom event
     document.addEventListener('examSubmitted', handleExamSubmittedEvent);
     
     return () => {
@@ -296,41 +333,10 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     };
   }, [checkFullScreenState, exitFullScreen]);
 
-  // Handle beforeunload event to prevent accidental navigation
-  useEffect(() => {
-    const handleBeforeUnload = (event) => {
-      if (isActive && !isAdmin && !isExamSubmitted) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isActive, isAdmin, isExamSubmitted]);
-
-  // Handle clicks on the document to request full-screen mode (for browsers that require user interaction)
-  useEffect(() => {
-    if (!isActive || isAdmin || isExamSubmitted) {
-      return;
-    }
-    
-    const handleDocumentClick = () => {
-      if (!checkFullScreenState()) {
-        enterFullScreen();
-      }
-    };
-    
-    document.addEventListener('click', handleDocumentClick, { once: true });
-    return () => {
-      document.removeEventListener('click', handleDocumentClick);
-    };
-  }, [isActive, isAdmin, isExamSubmitted, checkFullScreenState, enterFullScreen]);
-
   return (
     <div className="exam-security-mode" style={{ height: '100%' }}>
       {children}
-      {isActive && !isAdmin && !isFullScreen && !isExamSubmitted && (
+      {isActive && !isAdmin && !isFullScreen && !isExamSubmitted && !window.examSubmittedFlag && (
         <Alert 
           severity="warning" 
           sx={{ 

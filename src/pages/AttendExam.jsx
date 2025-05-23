@@ -451,97 +451,148 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const handleCompleteExam = async (isEscapeTriggered = false) => {
     try {
       setSubmitting(true);
-      console.log(`Completing exam with ID: ${examId}, isNewAttempt: ${isNewAttempt}, isEscapeTriggered: ${isEscapeTriggered}`);
+      console.log(`[AttendExam] Completing exam with ID: ${examId}, isNewAttempt: ${isNewAttempt}, isEscapeTriggered: ${isEscapeTriggered}`);
       
-      // Mark exam as submitted first
+      // Mark exam as submitted first - this is critical for proper coordination
       setExamSubmitted(true);
       
-      // Immediately exit full-screen mode before any API calls
-      if (!isAdmin) {
-        // First call deactivateSecurityMode to ensure security mode is disabled
-        deactivateSecurityMode();
-        
-        // Exit full-screen using all available browser methods for maximum compatibility
-        try {
-          console.log('[EXAM-SUBMISSION] Exiting full-screen mode...');
+      // Set global flags to prevent auto re-entry from security component
+      window.autoExitFullScreenTriggered = true;
+      window.examSubmittedFlag = true;
+      
+      // Create a promise that resolves only when fullscreen exit is complete
+      const exitFullScreenPromise = new Promise(async (resolve) => {
+        if (!isAdmin) {
+          // First call deactivateSecurityMode to ensure security mode is disabled
+          deactivateSecurityMode();
           
-          // Get current full-screen state for logging
-          const initialFullScreenState = !!(
-            document.fullscreenElement ||
-            document.webkitFullscreenElement ||
-            document.mozFullScreenElement ||
-            document.msFullscreenElement
-          );
-          
-          console.log(`[EXAM-SUBMISSION] Initial full-screen state: ${initialFullScreenState ? 'active' : 'inactive'}`);
-          
-          if (initialFullScreenState) {
-            // Set global flag to prevent auto re-entry from security component
-            window.autoExitFullScreenTriggered = true;
+          // Exit full-screen using all available browser methods for maximum compatibility
+          try {
+            console.log('[AttendExam] Exiting full-screen mode before API call...');
             
-            // Try all possible browser-specific methods with proper error handling
-            if (document.exitFullscreen) {
-              await document.exitFullscreen().catch(err => {
-                console.warn('[EXAM-SUBMISSION] Standard exitFullscreen error:', err);
-              });
-              console.log('[EXAM-SUBMISSION] Standard exitFullscreen completed');
-            } else if (document.webkitExitFullscreen) {
-              await document.webkitExitFullscreen();
-              console.log('[EXAM-SUBMISSION] Webkit exitFullscreen completed');
-            } else if (document.mozCancelFullScreen) {
-              await document.mozCancelFullScreen();
-              console.log('[EXAM-SUBMISSION] Mozilla exitFullscreen completed');
-            } else if (document.msExitFullscreen) {
-              await document.msExitFullscreen();
-              console.log('[EXAM-SUBMISSION] Microsoft exitFullscreen completed');
+            // Get current full-screen state for logging
+            const initialFullScreenState = !!(
+              document.fullscreenElement ||
+              document.webkitFullscreenElement ||
+              document.mozFullScreenElement ||
+              document.msFullscreenElement
+            );
+            
+            console.log(`[AttendExam] Initial full-screen state: ${initialFullScreenState ? 'active' : 'inactive'}`);
+            
+            if (initialFullScreenState) {
+              // Try all possible browser-specific methods with proper error handling
+              if (document.exitFullscreen) {
+                await document.exitFullscreen().catch(err => {
+                  console.warn('[AttendExam] Standard exitFullscreen error:', err);
+                });
+                console.log('[AttendExam] Standard exitFullscreen completed');
+              } else if (document.webkitExitFullscreen) {
+                await document.webkitExitFullscreen();
+                console.log('[AttendExam] Webkit exitFullscreen completed');
+              } else if (document.mozCancelFullScreen) {
+                await document.mozCancelFullScreen();
+                console.log('[AttendExam] Mozilla exitFullscreen completed');
+              } else if (document.msExitFullscreen) {
+                await document.msExitFullscreen();
+                console.log('[AttendExam] Microsoft exitFullscreen completed');
+              }
+              
+              // Add a small delay to allow browser to process the exit request
+              await new Promise(r => setTimeout(r, 300));
             }
             
-            // Add a small delay to allow browser to process the exit request
-            await new Promise(resolve => setTimeout(resolve, 100));
+            // Verify exit was successful
+            const finalFullScreenState = !!(
+              document.fullscreenElement ||
+              document.webkitFullscreenElement ||
+              document.mozFullScreenElement ||
+              document.msFullscreenElement
+            );
+            
+            console.log(`[AttendExam] Full-screen exit verification: ${finalFullScreenState ? 'failed' : 'successful'}`);
+            
+            // Try again one more time if still in fullscreen
+            if (finalFullScreenState) {
+              console.log('[AttendExam] Attempting fullscreen exit again...');
+              try {
+                // Force body to lose focus first (helps in some browsers)
+                if (document.body) document.body.blur();
+                
+                // Then try exiting again
+                if (document.exitFullscreen) {
+                  await document.exitFullscreen().catch(() => {});
+                } else if (document.webkitExitFullscreen) {
+                  await document.webkitExitFullscreen();
+                } else if (document.mozCancelFullScreen) {
+                  await document.mozCancelFullScreen();
+                } else if (document.msExitFullscreen) {
+                  await document.msExitFullscreen();
+                }
+                
+                // Additional delay for browser to process
+                await new Promise(r => setTimeout(r, 300));
+                
+                // Final check
+                const lastFullScreenCheck = !!(
+                  document.fullscreenElement ||
+                  document.webkitFullscreenElement ||
+                  document.mozFullScreenElement ||
+                  document.msFullscreenElement
+                );
+                
+                console.log(`[AttendExam] Second exit attempt ${lastFullScreenCheck ? 'failed' : 'succeeded'}`);
+              } catch (e) {
+                console.warn('[AttendExam] Second exit attempt failed:', e);
+              }
+            }
+          } catch (fsError) {
+            console.error('[AttendExam] Error exiting fullscreen:', fsError);
           }
-          
-          // Verify exit was successful
-          const finalFullScreenState = !!(
-            document.fullscreenElement ||
-            document.webkitFullscreenElement ||
-            document.mozFullScreenElement ||
-            document.msFullscreenElement
-          );
-          
-          console.log(`[EXAM-SUBMISSION] Full-screen exit verification: ${finalFullScreenState ? 'failed' : 'successful'}`);
-        } catch (fsError) {
-          console.error('[EXAM-SUBMISSION] Error exiting fullscreen:', fsError);
-          // Continue with submission even if full-screen exit fails
         }
-      }
+        resolve();
+      });
       
-      // Use examAttendanceApi for consistent error handling and proper newAttempt parameter
+      // Wait for fullscreen exit to complete before proceeding with API call
+      await exitFullScreenPromise;
+      
+      // Create a custom event to notify the ExamSecurityMode component
+      const event = new CustomEvent('examSubmitted', { 
+        detail: { examId, submitted: true } 
+      });
+      document.dispatchEvent(event);
+      
+      // Now proceed with the API call to submit exam
       const response = await examAttendanceApi.completeExam(examId, isNewAttempt);
-      
-      console.log('Exam completion response:', response);
+      console.log('[AttendExam] Exam completion response:', response);
       
       if (response) {
         // Show success message if not already shown by the security component
         if (!isEscapeTriggered) {
-          enqueueSnackbar('Exam submitted successfully!', {
-            variant: 'success',
-            anchorOrigin: {
-              vertical: 'top',
-              horizontal: 'center',
-            }
-          });
+          // enqueueSnackbar('Exam submitted successfully!', {
+          //   variant: 'success',
+          //   anchorOrigin: {
+          //     vertical: 'top',
+          //     horizontal: 'center',
+          //   }
+          // });
         }
         
-        // Double-check fullscreen exit before navigation
+        // Show submission overlay with buttons
+        setExamSubmitted(true);
+        
+        // Final fullscreen check before showing results
         setTimeout(() => {
-          if (!isAdmin && (
-            document.fullscreenElement || 
-            document.webkitFullscreenElement || 
-            document.mozFullScreenElement || 
-            document.msFullscreenElement
-          )) {
-            try {
-              console.log('[EXAM-SUBMISSION] Final full-screen exit check before navigation');
+          try {
+            const finalCheck = !!(
+              document.fullscreenElement || 
+              document.webkitFullscreenElement || 
+              document.mozFullScreenElement || 
+              document.msFullscreenElement
+            );
+            
+            if (finalCheck) {
+              console.log('[AttendExam] Final full-screen exit check before showing results');
               if (document.exitFullscreen) {
                 document.exitFullscreen().catch(err => console.warn('Final exit fullscreen error:', err));
               } else if (document.webkitExitFullscreen) {
@@ -551,13 +602,14 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
               } else if (document.msExitFullscreen) {
                 document.msExitFullscreen();
               }
-            } catch (err) {
-              console.warn('Error in final fullscreen exit attempt:', err);
             }
+          } catch (err) {
+            console.warn('[AttendExam] Error in final fullscreen exit attempt:', err);
           }
           
-          navigate(`/exam-results/${examId}${isNewAttempt ? '?newAttempt=true' : ''}`);
-        }, 2000); // Reduced from 5000ms to 2000ms for better user experience while still showing the message
+          // Don't auto-navigate - let user click the "View Results" button
+          // This ensures they can see the submission confirmation
+        }, 300);
       }
     } catch (err) {
       console.error('Error completing exam:', err);
