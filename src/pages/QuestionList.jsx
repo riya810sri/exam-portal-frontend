@@ -93,24 +93,25 @@ const QuestionNumberButton = styled(Button)(({ theme, status }) => {
     switch(status) {
       case 'answered':
         return {
-          bgcolor: '#4caf50',
+          bgcolor: '#4caf50', // Green for answered questions
           color: '#fff',
           '&:hover': {
             bgcolor: '#3d8b40'
           }
         };
-      case 'skipped':
+      case 'remind':
         return {
-          bgcolor: '#ff9800',
-          color: '#fff',
+          bgcolor: '#ffeb3b', // Yellow for "remind me" questions
+          color: '#212121',
           '&:hover': {
-            bgcolor: '#f57c00'
+            bgcolor: '#fdd835'
           }
         };
+      case 'skipped':
       case 'unanswered':
       default:
         return {
-          bgcolor: '#f44336',
+          bgcolor: '#f44336', // Red for unanswered/skipped questions
           color: '#fff',
           '&:hover': {
             bgcolor: '#d32f2f'
@@ -157,8 +158,35 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const [examTitle, setExamTitle] = useState("");
   // Track skipped questions
   const [skippedQuestions, setSkippedQuestions] = useState({});
+  // Track "remind me" questions
+  const [remindMeQuestions, setRemindMeQuestions] = useState({});
   // Flag to check if submission is allowed
   const [canSubmit, setCanSubmit] = useState(false);
+
+  // Handle "Remind Me" functionality
+  const handleRemindMe = useCallback(() => {
+    const currentQuestionId = questions[currentIndex]._id;
+    
+    // Toggle the remind me status for this question
+    setRemindMeQuestions(prev => {
+      const updated = { ...prev };
+      
+      if (updated[currentQuestionId]) {
+        // If already marked, unmark it
+        delete updated[currentQuestionId];
+      } else {
+        // Mark this question to revisit later
+        updated[currentQuestionId] = true;
+      }
+      
+      return updated;
+    });
+    
+    // Move to next question if not the last one
+    if (currentIndex < questions.length - 1) {
+      setCurrentIndex(currentIndex + 1);
+    }
+  }, [questions, currentIndex]);
 
   // Pagination state for admin view
   const [page, setPage] = useState(1);
@@ -197,12 +225,14 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const getQuestionStatus = useCallback((questionId) => {
     if (userAnswers[questionId]) {
       return 'answered';
+    } else if (remindMeQuestions[questionId]) {
+      return 'remind';
     } else if (skippedQuestions[questionId]) {
       return 'skipped';
     } else {
       return 'unanswered';
     }
-  }, [userAnswers, skippedQuestions]);
+  }, [userAnswers, skippedQuestions, remindMeQuestions]);
 
   // Activate security mode when exam starts for non-admin users
   useEffect(() => {
@@ -395,6 +425,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       setUserAnswers({});
       setSubmittedAnswers({});
       setSkippedQuestions({});
+      setRemindMeQuestions({});
       setExamCompleted(false);
       setResults(null);
     }
@@ -1367,13 +1398,13 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                       </Box>
                       
                       <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                        <Box sx={{ width: 15, height: 12, borderRadius: '50%', bgcolor: '#ff9800', mr: 1 }}></Box>
-                        <Typography variant="caption">Skipped</Typography>
+                        <Box sx={{ width: 15, height: 12, borderRadius: '50%', bgcolor: '#ffeb3b', mr: 1 }}></Box>
+                        <Typography variant="caption">Remind Me</Typography>
                       </Box>
                       
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
                         <Box sx={{ width: 15, height: 12, borderRadius: '50%', bgcolor: '#f44336', mr: 1 }}></Box>
-                        <Typography variant="caption">Unanswered</Typography>
+                        <Typography variant="caption">Unanswered/Skipped</Typography>
                       </Box>
                     </Box>
                   </Box>
@@ -1407,25 +1438,34 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                           Question {currentIndex + 1} of {questions.length}
                         </Typography>
                         
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                          <Chip
-                            label={`${Object.keys(userAnswers).length}/${questions.length} Answered`}
-                            size="small"
-                            color="primary"
-                            sx={{ height: '24px' }}
-                          />
+                        {/* Question Status Count Display */}
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Tooltip title="Questions you have answered">
+                            <Chip
+                              icon={<Check sx={{ fontSize: '16px', color: '#fff' }} />}
+                              label={`${Object.keys(userAnswers).length} Answered`}
+                              size="small"
+                              sx={{ height: '28px', bgcolor: '#4caf50', color: '#fff', fontWeight: 500 }}
+                            />
+                          </Tooltip>
                           
-                          {!canSubmit && (
-                            <Tooltip title="All questions must be answered before submitting">
-                              <Chip
-                                icon={<WarningAmber sx={{ fontSize: '16px' }} />}
-                                label="Complete all questions"
-                                size="small"
-                                color="warning"
-                                sx={{ height: '24px' }}
-                              />
-                            </Tooltip>
-                          )}
+                          <Tooltip title="Questions you marked to revisit later">
+                            <Chip
+                              icon={<Help sx={{ fontSize: '16px', color: '#212121' }} />}
+                              label={`${Object.keys(remindMeQuestions).length} Remind Me`}
+                              size="small"
+                              sx={{ height: '28px', bgcolor: '#ffeb3b', color: '#212121', fontWeight: 500 }}
+                            />
+                          </Tooltip>
+                          
+                          <Tooltip title="Questions you haven't answered yet">
+                            <Chip
+                              icon={<WarningAmber sx={{ fontSize: '16px', color: '#fff' }} />}
+                              label={`${questions.length - Object.keys(userAnswers).length} Unanswered`}
+                              size="small"
+                              sx={{ height: '28px', bgcolor: '#f44336', color: '#fff', fontWeight: 500 }}
+                            />
+                          </Tooltip>
                         </Box>
                       </Box>
                     </Box>
@@ -1536,6 +1576,26 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                       </NavigationButton>
 
                       <Box sx={{ display: 'flex', gap: 2 }}>
+                        {/* Remind Me button - placed before Skip button */}
+                        <Button
+                          variant="outlined"
+                          color="info"
+                          onClick={handleRemindMe}
+                          disabled={loading}
+                          startIcon={<Help />}
+                          sx={{
+                            borderColor: '#ffeb3b',
+                            color: '#212121',
+                            bgcolor: 'rgba(255, 235, 59, 0.1)',
+                            '&:hover': {
+                              backgroundColor: 'rgba(255, 235, 59, 0.2)',
+                              borderColor: '#fdd835'
+                            }
+                          }}
+                        >
+                          Remind Me
+                        </Button>
+                        
                         <Button
                           variant="outlined"
                           color="warning"

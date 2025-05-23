@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSnackbar } from 'notistack';
-import { Alert } from '@mui/material';
+import { Alert, Button, Box, Typography, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
+import { Fullscreen } from '@mui/icons-material';
 
 /**
  * ExamSecurityMode component that handles security features during exam
@@ -13,10 +14,14 @@ import { Alert } from '@mui/material';
  */
 const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }) => {
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [fullScreenError, setFullScreenError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [showFullscreenDialog, setShowFullscreenDialog] = useState(false);
   const { enqueueSnackbar } = useSnackbar();
   
   // Track if exam has been submitted to prevent multiple notifications
   const [isExamSubmitted, setIsExamSubmitted] = useState(examSubmitted || false);
+  const fullscreenAttempted = useRef(false);
 
   // Update internal state when external examSubmitted prop changes
   useEffect(() => {
@@ -58,31 +63,61 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       
       // Try all possible browser-specific methods
       if (element.requestFullscreen) {
-        await element.requestFullscreen();
+        await element.requestFullscreen().catch(err => {
+          console.error('[ExamSecurityMode] Standard requestFullscreen error:', err);
+          throw err;
+        });
       } else if (element.mozRequestFullScreen) { // Firefox
         await element.mozRequestFullScreen();
       } else if (element.webkitRequestFullscreen) { // Chrome, Safari
         await element.webkitRequestFullscreen();
       } else if (element.msRequestFullscreen) { // IE/Edge
         await element.msRequestFullscreen();
+      } else {
+        // No fullscreen API available
+        console.warn('[ExamSecurityMode] No fullscreen API available in this browser');
+        setFullScreenError(true);
+        throw new Error('Fullscreen API not available');
       }
       
       // Update state after a short delay to ensure browser has processed the request
       setTimeout(() => {
-        checkFullScreenState();
-      }, 100);
+        const success = checkFullScreenState();
+        if (!success) {
+          console.warn('[ExamSecurityMode] Failed to enter fullscreen mode, browser did not update state');
+          setRetryCount(prev => prev + 1);
+          if (retryCount >= 2) {
+            setFullScreenError(true);
+            // Show fullscreen request dialog after failed attempts
+            setShowFullscreenDialog(true);
+          }
+        } else {
+          setFullScreenError(false);
+          setRetryCount(0);
+          setShowFullscreenDialog(false);
+        }
+      }, 300);
       
     } catch (error) {
       console.error('[ExamSecurityMode] Failed to enter full-screen:', error);
-      enqueueSnackbar('Please click anywhere on the screen to enter full-screen mode', { 
-        variant: 'warning',
-        anchorOrigin: {
-          vertical: 'top',
-          horizontal: 'center',
-        }
-      });
+      setRetryCount(prev => prev + 1);
+      
+      if (retryCount >= 1) {
+        setFullScreenError(true);
+        // Show fullscreen request dialog after failed attempts
+        setShowFullscreenDialog(true);
+        
+        enqueueSnackbar('Please click the "Enter Full-screen" button to start the exam', { 
+          variant: 'info',
+          anchorOrigin: {
+            vertical: 'top',
+            horizontal: 'center',
+          },
+          autoHideDuration: 5000
+        });
+      }
     }
-  }, [checkFullScreenState, enqueueSnackbar, isExamSubmitted]);
+  }, [checkFullScreenState, enqueueSnackbar, isExamSubmitted, retryCount]);
 
   // Function to exit full-screen mode with robust error handling
   const exitFullScreen = useCallback(async () => {
@@ -148,6 +183,67 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       console.error('[ExamSecurityMode] Failed to exit full-screen:', error);
     }
   }, [checkFullScreenState]);
+
+  // Function to manually trigger fullscreen from user interaction
+  const handleManualFullScreen = useCallback(() => {
+    console.log('[ExamSecurityMode] Manual fullscreen request from user interaction');
+    setFullScreenError(false);
+    
+    try {
+      const element = document.documentElement;
+      
+      // Since this is triggered by a user action, it should work
+      if (element.requestFullscreen) {
+        element.requestFullscreen().catch(err => {
+          console.error('[ExamSecurityMode] Manual fullscreen request failed:', err);
+          setFullScreenError(true);
+        });
+      } else if (element.mozRequestFullScreen) {
+        element.mozRequestFullScreen();
+      } else if (element.webkitRequestFullscreen) {
+        element.webkitRequestFullscreen();
+      } else if (element.msRequestFullscreen) {
+        element.msRequestFullscreen();
+      }
+      
+      // Check after a short delay
+      setTimeout(() => {
+        const isCurrentlyFullScreen = checkFullScreenState();
+        if (isCurrentlyFullScreen) {
+          setShowFullscreenDialog(false);
+        } else {
+          // If still failed, show a helpful message about browser settings
+          enqueueSnackbar('Please check your browser settings to allow fullscreen', {
+            variant: 'warning',
+            anchorOrigin: {
+              vertical: 'top',
+              horizontal: 'center',
+            },
+            autoHideDuration: 8000
+          });
+        }
+      }, 500);
+    } catch (error) {
+      console.error('[ExamSecurityMode] Manual fullscreen error:', error);
+      setFullScreenError(true);
+    }
+  }, [checkFullScreenState, enqueueSnackbar]);
+
+  // Handle proceeding without fullscreen
+  const handleProceedWithoutFullscreen = useCallback(() => {
+    console.log('[ExamSecurityMode] User chose to proceed without fullscreen');
+    setShowFullscreenDialog(false);
+    setFullScreenError(true);
+    
+    enqueueSnackbar('Continuing exam without fullscreen mode', {
+      variant: 'info',
+      anchorOrigin: {
+        vertical: 'top',
+        horizontal: 'center',
+      },
+      autoHideDuration: 3000
+    });
+  }, [enqueueSnackbar]);
 
   // Handle keyboard shortcuts
   const handleKeyDown = useCallback((event) => {
@@ -223,10 +319,12 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         return;
       }
       
-      if (!wasEscapePressed && !isExamSubmitted) {
+      if (!wasEscapePressed && !isExamSubmitted && !fullScreenError) {
         // Re-enter full-screen if accidentally exited and not via Escape key
         console.log('[ExamSecurityMode] Auto re-entering full-screen mode');
-        enterFullScreen();
+        // Show dialog instead of auto re-entering, which may fail
+        setShowFullscreenDialog(true);
+        
         enqueueSnackbar('Please remain in full-screen mode during the exam', { 
           variant: 'warning',
           anchorOrigin: {
@@ -249,7 +347,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         }
       }
     }
-  }, [isActive, isAdmin, isExamSubmitted, enterFullScreen, checkFullScreenState, enqueueSnackbar, onExit]);
+  }, [isActive, isAdmin, isExamSubmitted, checkFullScreenState, enqueueSnackbar, onExit, fullScreenError]);
 
   // Set up event listeners when component mounts or security mode activates
   useEffect(() => {
@@ -272,13 +370,11 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     document.addEventListener('mozfullscreenchange', handleFullScreenChange);
     document.addEventListener('MSFullscreenChange', handleFullScreenChange);
     
-    // Enter full-screen mode if not already in it
-    if (!checkFullScreenState()) {
-      // Try entering after a small delay to ensure DOM is fully ready
-      setTimeout(() => {
-        console.log('[ExamSecurityMode] Initial full-screen request');
-        enterFullScreen();
-      }, 500);
+    // Don't automatically request fullscreen - instead show a dialog prompting user action
+    // This ensures the fullscreen request comes from a user interaction
+    if (!checkFullScreenState() && !fullScreenError && !fullscreenAttempted.current) {
+      fullscreenAttempted.current = true;
+      setShowFullscreenDialog(true);
     }
 
     // Cleanup function to remove event listeners and exit fullscreen
@@ -303,11 +399,11 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     isAdmin,
     isExamSubmitted,
     exitFullScreen, 
-    enterFullScreen,
     handleFullScreenChange, 
     handleKeyDown, 
     handleContextMenu, 
-    checkFullScreenState
+    checkFullScreenState,
+    fullScreenError
   ]);
 
   // Listen for custom exam submission events
@@ -336,21 +432,84 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
   return (
     <div className="exam-security-mode" style={{ height: '100%' }}>
       {children}
-      {isActive && !isAdmin && !isFullScreen && !isExamSubmitted && !window.examSubmittedFlag && (
-        <Alert 
-          severity="warning" 
-          sx={{ 
-            position: 'fixed', 
-            top: 16, 
-            left: '50%', 
+      
+      {/* Fullscreen request dialog - triggered by user interaction */}
+      <Dialog
+        open={showFullscreenDialog && !isFullScreen && isActive && !isAdmin && !isExamSubmitted}
+        onClose={(_, reason) => {
+          if (reason !== 'backdropClick' && reason !== 'escapeKeyDown') {
+            setShowFullscreenDialog(false);
+          }
+        }}
+        disableEscapeKeyDown
+      >
+        <DialogTitle>
+          Enter Fullscreen Mode
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="body1" gutterBottom>
+              For security reasons, the exam must be taken in fullscreen mode.
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Click the button below to enter fullscreen mode. This is required by most educational institutions.
+            </Typography>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ p: 2, pt: 0, display: 'flex', justifyContent: 'space-between' }}>
+          <Button 
+            onClick={handleProceedWithoutFullscreen}
+            color="inherit"
+            size="small"
+          >
+            Continue without fullscreen
+          </Button>
+          <Button
+            onClick={handleManualFullScreen}
+            variant="contained"
+            color="primary"
+            startIcon={<Fullscreen />}
+            autoFocus
+          >
+            Enter Fullscreen
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Fullscreen error with manual trigger option - as a backup */}
+      {isActive && !isAdmin && !isExamSubmitted && !window.examSubmittedFlag && fullScreenError && !showFullscreenDialog && !isFullScreen && (
+        <Box
+          sx={{
+            position: 'fixed',
+            top: 16,
+            left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 9999,
+            width: { xs: '90%', sm: '80%', md: '50%' },
+            bgcolor: 'background.paper',
+            p: 2,
+            borderRadius: 1,
             boxShadow: 3,
-            width: { xs: '90%', sm: '80%', md: '50%' }
+            textAlign: 'center',
           }}
         >
-          Please enter full-screen mode to continue the exam
-        </Alert>
+          <Typography variant="subtitle1" gutterBottom>
+            We couldn't enter full-screen mode automatically.
+          </Typography>
+          <Box sx={{ mt: 2, mb: 2 }}>
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<Fullscreen />}
+              onClick={handleManualFullScreen}
+            >
+              Try Again
+            </Button>
+          </Box>
+          <Typography variant="body2" color="text.secondary">
+            If you continue to have issues, you can proceed with the exam in normal mode.
+          </Typography>
+        </Box>
       )}
     </div>
   );

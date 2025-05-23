@@ -122,40 +122,85 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     };
 
     // Auto-retry mechanism for full-screen
-    let retryCount = 0;
-    const maxRetries = 3;
-    
-    const attemptFullScreen = () => {
-      if (retryCount < maxRetries) {
-        if (!document.fullscreenElement && 
-            !document.mozFullScreenElement && 
-            !document.webkitFullscreenElement && 
-            !document.msFullscreenElement) {
-          requestFullScreen()
-            .catch(error => console.error('Full-screen request failed:', error));
-          retryCount++;
-          setTimeout(attemptFullScreen, 1000); // Try again after 1 second
-        }
-      } else {
-        // Show a more prominent notification after several failed attempts
-        enqueueSnackbar('Please click anywhere on the screen to enter full-screen mode', {
-          variant: 'warning',
-          anchorOrigin: { vertical: 'top', horizontal: 'center' },
-          autoHideDuration: 10000, // Keep visible for longer
-        });
+    useEffect(() => {
+      if (!isAdmin && !maxAttemptsReached && !examResult && !examSubmitted) {
+        // Reset attempt counters
+        let retryCount = 0;
+        const maxRetries = 3;
+        
+        // Function to request full-screen
+        const attemptFullScreen = () => {
+          if (retryCount < maxRetries) {
+            const isInFullScreen = !!(
+              document.fullscreenElement || 
+              document.mozFullScreenElement || 
+              document.webkitFullscreenElement || 
+              document.msFullscreenElement
+            );
+            
+            if (!isInFullScreen) {
+              console.log(`[AttendExam] Attempt #${retryCount + 1} to enter full-screen mode`);
+              
+              try {
+                const element = document.documentElement;
+                
+                if (element.requestFullscreen) {
+                  element.requestFullscreen().catch(error => {
+                    console.error('[AttendExam] Full-screen request failed:', error);
+                    // Continue with exam anyway after logging the error
+                    activateSecurityMode(); // Still activate security mode even if full-screen fails
+                  });
+                } else if (element.mozRequestFullScreen) {
+                  element.mozRequestFullScreen();
+                  activateSecurityMode();
+                } else if (element.webkitRequestFullscreen) {
+                  element.webkitRequestFullscreen();
+                  activateSecurityMode();
+                } else if (element.msRequestFullscreen) {
+                  element.msRequestFullscreen();
+                  activateSecurityMode();
+                } else {
+                  console.warn('[AttendExam] No full-screen API available');
+                  activateSecurityMode(); // Still activate security mode even if full-screen API not available
+                }
+              } catch (error) {
+                console.error('[AttendExam] Error requesting full-screen:', error);
+                // Continue with exam anyway after logging the error
+                activateSecurityMode();
+              }
+              
+              retryCount++;
+              setTimeout(attemptFullScreen, 1000); // Try again after 1 second
+            } else {
+              console.log('[AttendExam] Successfully entered full-screen mode');
+              activateSecurityMode();
+            }
+          } else {
+            console.warn('[AttendExam] Failed to enter full-screen after multiple attempts');
+            
+            // Show a user-friendly notification
+            enqueueSnackbar('Unable to enter full-screen mode. The exam will continue in normal mode.', {
+              variant: 'warning',
+              anchorOrigin: { vertical: 'top', horizontal: 'center' },
+              autoHideDuration: 5000,
+            });
+            
+            // Continue with exam anyway
+            activateSecurityMode();
+          }
+        };
+        
+        // Initial attempt with a small delay to ensure DOM is ready
+        setTimeout(attemptFullScreen, 500);
       }
-    };
-    
-    // Initial attempt with a small delay to ensure DOM is ready
-    setTimeout(() => {
-      attemptFullScreen();
-    }, 500);
-    
-    // Clean up
-    return () => {
-      // Deactivate security mode when component unmounts
-      deactivateSecurityMode();
-    };
+      
+      return () => {
+        // Clean up if component unmounts
+        if (!isAdmin) {
+          deactivateSecurityMode();
+        }
+      };
+    }, [isAdmin, maxAttemptsReached, examResult, examSubmitted, activateSecurityMode, deactivateSecurityMode, enqueueSnackbar]);
   }, [examId, isAdmin, maxAttemptsReached, examResult, activateSecurityMode, deactivateSecurityMode, enqueueSnackbar]);
   
   // Original effect for security mode (keeping for compatibility)

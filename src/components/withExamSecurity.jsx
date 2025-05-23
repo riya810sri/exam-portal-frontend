@@ -10,6 +10,7 @@ import useExamSecurity from '../hooks/useExamSecurity';
 const withExamSecurity = (WrappedComponent) => {
   return function WithExamSecurityComponent({ isAdmin, examSubmitted: propExamSubmitted, ...props }) {
     const [internalExamSubmitted, setInternalExamSubmitted] = useState(propExamSubmitted || false);
+    const [securityInitError, setSecurityInitError] = useState(false);
     
     // Combine external and internal exam submitted states
     const examSubmitted = propExamSubmitted || internalExamSubmitted || window.examSubmittedFlag;
@@ -18,7 +19,13 @@ const withExamSecurity = (WrappedComponent) => {
       isSecurityActive,
       activateSecurityMode,
       deactivateSecurityMode,
-    } = useExamSecurity({ isAdmin });
+    } = useExamSecurity({ 
+      isAdmin,
+      onError: (error) => {
+        console.error('[withExamSecurity] Security mode activation error:', error);
+        setSecurityInitError(true);
+      }
+    });
 
     // Listen for examSubmitted custom events
     useEffect(() => {
@@ -62,6 +69,40 @@ const withExamSecurity = (WrappedComponent) => {
       }
     }, [deactivateSecurityMode, props]);
 
+    // Enhanced activate security mode with error handling
+    const safeActivateSecurityMode = useCallback(() => {
+      try {
+        activateSecurityMode();
+      } catch (error) {
+        console.error('[withExamSecurity] Failed to activate security mode:', error);
+        setSecurityInitError(true);
+      }
+    }, [activateSecurityMode]);
+
+    // Enhanced deactivate security mode with error handling
+    const safeDeactivateSecurityMode = useCallback(() => {
+      try {
+        deactivateSecurityMode();
+      } catch (error) {
+        console.error('[withExamSecurity] Failed to deactivate security mode:', error);
+      }
+    }, [deactivateSecurityMode]);
+
+    // If we had a security initialization error but the exam is not submitted,
+    // we should still render the wrapped component without security mode
+    if (securityInitError && !examSubmitted && !isAdmin) {
+      console.log('[withExamSecurity] Rendering in fallback mode due to security initialization error');
+      return (
+        <WrappedComponent
+          {...props}
+          isAdmin={isAdmin}
+          examSubmitted={examSubmitted}
+          activateSecurityMode={safeActivateSecurityMode}
+          deactivateSecurityMode={safeDeactivateSecurityMode}
+        />
+      );
+    }
+
     return (
       <ExamSecurityMode
         isActive={isSecurityActive}
@@ -73,8 +114,8 @@ const withExamSecurity = (WrappedComponent) => {
           {...props}
           isAdmin={isAdmin}
           examSubmitted={examSubmitted}
-          activateSecurityMode={activateSecurityMode}
-          deactivateSecurityMode={deactivateSecurityMode}
+          activateSecurityMode={safeActivateSecurityMode}
+          deactivateSecurityMode={safeDeactivateSecurityMode}
         />
       </ExamSecurityMode>
     );
