@@ -980,11 +980,55 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const handleSecurityViolation = useCallback(() => {
     violationRef.current += 1;
     if (violationRef.current > MAX_VIOLATIONS) {
+      // Clear localStorage questions and exam data
+      console.log('[SECURITY VIOLATION] Clearing localStorage due to excessive violations');
+      
+      // Clear exam-related data from localStorage
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && (
+          key.includes('exam') || 
+          key.includes('question') || 
+          key.includes('answer') || 
+          key.includes('violation') ||
+          key.startsWith(`exam_${examId}`) ||
+          key.startsWith(`questions_${examId}`)
+        )) {
+          keysToRemove.push(key);
+        }
+      }
+      
+      // Remove identified keys
+      keysToRemove.forEach(key => {
+        try {
+          localStorage.removeItem(key);
+          console.log(`[SECURITY VIOLATION] Removed localStorage key: ${key}`);
+        } catch (error) {
+          console.error(`[SECURITY VIOLATION] Error removing key ${key}:`, error);
+        }
+      });
+      
+      // Also clear any exam session data
+      try {
+        localStorage.removeItem(`examSession_${examId}`);
+        localStorage.removeItem(`userAnswers_${examId}`);
+        localStorage.removeItem(`examStartTime_${examId}`);
+        localStorage.removeItem(`examTimeLeft_${examId}`);
+      } catch (error) {
+        console.error('[SECURITY VIOLATION] Error clearing exam session data:', error);
+      }
+      
       // Auto submit exam immediately after exceeding max violations
       handleSubmit();
-      alert("Due to excessive security violations, your exam has been automatically submitted.");
+      alert("Due to excessive security violations, your exam has been automatically submitted and exam data has been cleared.");
+      
+      // Redirect to dashboard after a short delay
+      setTimeout(() => {
+        navigate('/dashboard');
+      }, 2000);
     } else if (violationRef.current === MAX_VIOLATIONS) {
-      alert("Final warning! Next violation will result in automatic exam submission.");
+      alert("Final warning! Next violation will result in automatic exam submission and data clearing.");
     } else {
       alert(`Security violation detected! Warning ${violationRef.current}/${MAX_VIOLATIONS}`);
     }
