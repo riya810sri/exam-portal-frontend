@@ -346,12 +346,9 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       console.log("Unpublish exam response:", response);
 
       alert('Exam unpublished successfully!');
-
-      if (handleDelete && typeof handleDelete === 'function') {
-        handleDelete(exam._id);
-      } else {
-        window.location.reload();
-      }
+      
+      // Reload the page to show updated status without deleting the exam
+      window.location.reload();
 
     } catch (error) {
       console.error('Error unpublishing exam:', error);
@@ -386,12 +383,9 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       console.log("Publish exam response:", response);
 
       alert('Exam published successfully!');
-
-      if (handleDelete && typeof handleDelete === 'function') {
-        handleDelete(exam._id);
-      } else {
-        window.location.reload();
-      }
+      
+      // Reload the page to show updated status without deleting the exam
+      window.location.reload();
 
     } catch (error) {
       console.error('Error publishing exam:', error);

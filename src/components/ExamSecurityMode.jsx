@@ -370,11 +370,27 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     document.addEventListener('mozfullscreenchange', handleFullScreenChange);
     document.addEventListener('MSFullscreenChange', handleFullScreenChange);
     
-    // Don't automatically request fullscreen - instead show a dialog prompting user action
-    // This ensures the fullscreen request comes from a user interaction
+    // Automatically enter fullscreen mode when exam starts
+    // This will bypass the fullscreen dialog and immediately go fullscreen
     if (!checkFullScreenState() && !fullScreenError && !fullscreenAttempted.current) {
       fullscreenAttempted.current = true;
-      setShowFullscreenDialog(true);
+      // Directly request fullscreen mode
+      try {
+        const element = document.documentElement;
+        if (element.requestFullscreen) {
+          element.requestFullscreen();
+        } else if (element.mozRequestFullScreen) {
+          element.mozRequestFullScreen();
+        } else if (element.webkitRequestFullscreen) {
+          element.webkitRequestFullscreen();
+        } else if (element.msRequestFullscreen) {
+          element.msRequestFullscreen();
+        }
+      } catch (error) {
+        console.error('[ExamSecurityMode] Auto fullscreen error:', error);
+        // Fall back to showing dialog if direct attempt fails
+        setShowFullscreenDialog(true);
+      }
     }
 
     // Cleanup function to remove event listeners and exit fullscreen
