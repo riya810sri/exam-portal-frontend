@@ -81,12 +81,24 @@ const MyExams = () => {
   const getQuestionCount = (exam) => {
     console.log('MyExam - getQuestionCount input exam:', exam.title || 'Unknown');
     
+    // Check for the new API structure first
+    if (exam.totalQuestions !== undefined) {
+      console.log('MyExam - Found totalQuestions:', exam.totalQuestions);
+      return exam.totalQuestions;
+    }
+    
+    if (exam.questionCount !== undefined) {
+      console.log('MyExam - Found questionCount:', exam.questionCount);
+      return exam.questionCount;
+    }
+    
+    // Fallback to old structure for backward compatibility
     if (exam.sections && exam.sections.mcqs) {
       console.log('MyExam - Found mcqs section with length:', exam.sections.mcqs.length);
       return exam.sections.mcqs.length;
     }
     
-    console.log('MyExam - No mcqs section found, returning default');
+    console.log('MyExam - No question count found, returning default');
     return '?';
   };
 
