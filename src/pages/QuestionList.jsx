@@ -160,6 +160,28 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   // Flag to check if submission is allowed
   const [canSubmit, setCanSubmit] = useState(false);
 
+  // Scroll to make selected question visible
+  const scrollToQuestion = useCallback((index) => {
+    setTimeout(() => {
+      const questionContentContainer = document.getElementById('question-content-container');
+      if (questionContentContainer) {
+        questionContentContainer.scrollTop = 0; // Scroll to top when question changes
+      }
+
+      // Also ensure the question number is visible in the sidebar
+      const questionNumberElement = document.querySelector(`.question-number-button[data-question-idx="${index}"]`);
+      if (questionNumberElement) {
+        questionNumberElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }, 100);
+  }, []);
+
+  // Updated setCurrentIndex to also scroll to the question
+  const setCurrentIndexAndScroll = useCallback((index) => {
+    setCurrentIndex(index);
+    scrollToQuestion(index);
+  }, [scrollToQuestion]);
+
   // Handle "Remind Me" functionality
   const handleRemindMe = useCallback(() => {
     const currentQuestionId = questions[currentIndex]._id;
@@ -181,9 +203,9 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     
     // Move to next question if not the last one
     if (currentIndex < questions.length - 1) {
-      setCurrentIndex(currentIndex + 1);
+      setCurrentIndexAndScroll(currentIndex + 1);
     }
-  }, [questions, currentIndex]);
+  }, [questions, currentIndex, setCurrentIndexAndScroll]);
 
   // Pagination state for admin view
   const [page, setPage] = useState(1);
@@ -479,7 +501,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
 
   const handlePrevious = () => {
     if (currentIndex > 0) {
-      setCurrentIndex(currentIndex - 1);
+      setCurrentIndexAndScroll(currentIndex - 1);
     }
   };
 
@@ -495,7 +517,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     
     // Move to the next question if not the last one
     if (currentIndex < questions.length - 1) {
-      setCurrentIndex(currentIndex + 1);
+      setCurrentIndexAndScroll(currentIndex + 1);
     }
   };
   
@@ -728,7 +750,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       
       // If this is not the last question, move to the next question
       if (currentIndex < questions.length - 1) {
-        setCurrentIndex(currentIndex + 1);
+        setCurrentIndexAndScroll(currentIndex + 1);
       } else {
         // If this is the last question, ask if they want to complete the exam
         if (window.confirm("Do you want to complete the exam and submit your answers?")) {
@@ -995,6 +1017,48 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       };
     }
   }, [isAdmin, examCompleted, handleSecurityViolation]);
+
+  // Synchronized scrolling between question numbers and content
+  useEffect(() => {
+    if (!isAdmin && !examCompleted && questions.length > 0) {
+      const questionNumbersContainer = document.getElementById('question-number-container');
+      const questionContentContainer = document.getElementById('question-content-container');
+      
+      if (!questionNumbersContainer || !questionContentContainer) return;
+      
+      // Function to sync scrolling from questions content to numbers
+      const handleContentScroll = () => {
+        // Calculate relative scroll position (0-1)
+        const contentScrollPos = questionContentContainer.scrollTop / 
+          (questionContentContainer.scrollHeight - questionContentContainer.clientHeight);
+          
+        // Apply to the numbers container
+        questionNumbersContainer.scrollTop = contentScrollPos * 
+          (questionNumbersContainer.scrollHeight - questionNumbersContainer.clientHeight);
+      };
+      
+      // Function to sync scrolling from numbers to questions content
+      const handleNumbersScroll = () => {
+        // Calculate relative scroll position (0-1)
+        const numbersScrollPos = questionNumbersContainer.scrollTop / 
+          (questionNumbersContainer.scrollHeight - questionNumbersContainer.clientHeight);
+          
+        // Apply to the content container
+        questionContentContainer.scrollTop = numbersScrollPos * 
+          (questionContentContainer.scrollHeight - questionContentContainer.clientHeight);
+      };
+      
+      // Add scroll event listeners
+      questionContentContainer.addEventListener('scroll', handleContentScroll);
+      questionNumbersContainer.addEventListener('scroll', handleNumbersScroll);
+      
+      return () => {
+        // Clean up
+        questionContentContainer.removeEventListener('scroll', handleContentScroll);
+        questionNumbersContainer.removeEventListener('scroll', handleNumbersScroll);
+      };
+    }
+  }, [isAdmin, examCompleted, questions.length]);
 
   if (loading && !questions.length) {
     return (
@@ -1358,25 +1422,69 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    overflowY: 'auto'
+                    position: 'relative',
+                    height: '100%',
+                    minHeight: '600px' // Ensure minimum height
                   }}>
-                    <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600, color: '#1976d2' }}>
+                    <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600, color: '#1976d2', position: 'sticky', top: 0, bgcolor: '#f0f4f8', width: '100%', textAlign: 'center', zIndex: 2, py: 1 }}>
                       Questions
                     </Typography>
                     
-                    <Box sx={{ 
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      width: '100%',
-                      mb: 2
-                    }}>
+                    <Box 
+                      id="question-number-container"
+                      sx={{ 
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        width: '100%',
+                        mb: 2,
+                        flex: 1,
+                        overflowY: 'auto', // Force vertical scroll
+                        overflowX: 'hidden', // Hide horizontal scroll
+                        maxHeight: 'calc(100vh - 280px)', // Fixed max height based on viewport
+                        height: 'auto', // Allow natural height
+                        paddingRight: '4px', // Space for scrollbar
+                        // Enhanced scrollbar styling
+                        '&::-webkit-scrollbar': {
+                          width: '8px',
+                          backgroundColor: 'rgba(0,0,0,0.05)',
+                        },
+                        '&::-webkit-scrollbar-track': {
+                          backgroundColor: 'rgba(0,0,0,0.05)',
+                          borderRadius: '4px',
+                        },
+                        '&::-webkit-scrollbar-thumb': {
+                          backgroundColor: 'rgba(25,118,210,0.4)',
+                          borderRadius: '4px',
+                          border: '1px solid rgba(0,0,0,0.1)',
+                          '&:hover': {
+                            backgroundColor: 'rgba(25,118,210,0.6)',
+                          }
+                        },
+                        '&::-webkit-scrollbar-corner': {
+                          backgroundColor: 'transparent',
+                        },
+                        // Firefox scrollbar
+                        scrollbarWidth: 'thin',
+                        scrollbarColor: 'rgba(25,118,210,0.4) rgba(0,0,0,0.05)',
+                        // Force scrollbar to always show
+                        scrollbarGutter: 'stable',
+                      }}
+                      className="question-numbers-scrollable"
+                    >
                       {questions.map((_, idx) => (
                         <QuestionNumberButton
                           key={idx}
-                          onClick={() => setCurrentIndex(idx)}
+                          onClick={() => setCurrentIndexAndScroll(idx)}
                           status={getQuestionStatus(questions[idx]._id)}
                           variant={currentIndex === idx ? "contained" : "outlined"}
+                          current={currentIndex === idx}
+                          data-question-idx={idx}
+                          className="question-number-button"
+                          sx={{
+                            flexShrink: 0, // Prevent button shrinking
+                            mb: 1, // Consistent margin
+                          }}
                         >
                           {idx + 1}
                         </QuestionNumberButton>
@@ -1384,7 +1492,16 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                     </Box>
                     
                     {/* Legend */}
-                    <Box sx={{ mt: 'auto', width: '150%', p: 1 }}>
+                    <Box sx={{ 
+                      width: '150%', 
+                      p: 1, 
+                      position: 'sticky', 
+                      bottom: 0, 
+                      bgcolor: '#f0f4f8',
+                      borderTop: '1px solid rgba(0,0,0,0.08)',
+                      zIndex: 2,
+                      flexShrink: 0 // Prevent legend from shrinking
+                    }}>
                       <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 1, textAlign: 'center' }}>
                         Legend
                       </Typography>
@@ -1474,7 +1591,10 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                       overflow: 'auto',
                       p: 3,
                       bgcolor: '#f8fafc'
-                    }}>
+                    }}
+                      className="question-content-scrollable"
+                      id="question-content-container"
+                    >
                       <QuestionPaper elevation={0}>
                         <Typography 
                           variant="h6" 
