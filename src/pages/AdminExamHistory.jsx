@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Container, Typography, Box, Paper, Table, TableBody, TableCell, 
   TableContainer, TableHead, TableRow, TablePagination, Chip, 
@@ -24,6 +24,7 @@ const formatDate = (dateString) => {
 const AdminExamHistory = () => {
   // State variables
   const [loading, setLoading] = useState(true);
+  const [filterLoading, setFilterLoading] = useState(false);
   const [error, setError] = useState(null);
   const [historyData, setHistoryData] = useState({
     history: [],
@@ -66,13 +67,41 @@ const AdminExamHistory = () => {
   
   const { enqueueSnackbar } = useSnackbar();
   
+  // Debounced search functionality
+  const debouncedSearch = useCallback(
+    (() => {
+      let timeoutId;
+      return (searchTerm) => {
+        clearTimeout(timeoutId);
+        timeoutId = setTimeout(() => {
+          if (searchTerm !== searchQuery) {
+            setSearchQuery(searchTerm);
+            setTimeout(() => {
+              handleApplyFilters();
+            }, 100);
+          }
+        }, 500); // 500ms delay
+      };
+    })(),
+    [searchQuery]
+  );
+  
   // Fetch admin exam history data
-  const fetchExamHistory = async (pageNum = 1, limit = 10, filters = {}) => {
+  const fetchExamHistory = async (pageNum = 1, limit = 10, filters = {}, isFilterOperation = false) => {
     try {
-      setLoading(true);
+      if (isFilterOperation) {
+        setFilterLoading(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       
-      // Prepare filter parameters
+      console.log('=== FETCH EXAM HISTORY DEBUG ===');
+      console.log('Page:', pageNum);
+      console.log('Limit:', limit);
+      console.log('Raw filters:', filters);
+      
+      // Prepare filter parameters with proper handling for "all" status
       const params = {
         page: pageNum,
         limit,
@@ -80,29 +109,63 @@ const AdminExamHistory = () => {
         sort: filters.sort || 'recent',
         search: filters.search || undefined,
         examId: filters.examId || undefined,
-        userId: filters.userId || undefined,
         fromDate: filters.fromDate || undefined,
         toDate: filters.toDate || undefined
       };
       
-      console.log('Fetching admin exam history with params:', params);
+      // Clean up any undefined or empty string values
+      Object.keys(params).forEach(key => {
+        if (params[key] === undefined || params[key] === '') {
+          delete params[key];
+        }
+      });
+      
+      // Format dates in ISO format if provided
+      if (params.fromDate) {
+        // Make sure it's the start of the day
+        const fromDate = new Date(params.fromDate);
+        fromDate.setHours(0, 0, 0, 0);
+        params.fromDate = fromDate.toISOString();
+      }
+      
+      if (params.toDate) {
+        // Make sure it's the end of the day
+        const toDate = new Date(params.toDate);
+        toDate.setHours(23, 59, 59, 999);
+        params.toDate = toDate.toISOString();
+      }
+      
+      console.log('Final params for API:', params);
       
       const response = await examAttendanceApi.getAdminExamHistory(params);
       
       if (response) {
-        console.log('Admin exam history data received:', response);
+        console.log('API Response received:', {
+          historyCount: response.history?.length || 0,
+          total: response.total,
+          page: response.page,
+          examsCount: response.summary?.exams?.length || 0,
+          usersCount: response.summary?.users?.length || 0
+        });
         setHistoryData(response);
       } else {
+        console.error('No response received from API');
         setError('Failed to load exam history data');
       }
     } catch (err) {
-      console.error('Error fetching admin exam history:', err);
+      console.error('=== API ERROR ===');
+      console.error('Error object:', err);
+      console.error('Error message:', err.message);
+      console.error('Error response:', err.response?.data);
+      console.error('Error status:', err.response?.status);
+      
       setError(err.message || 'Failed to load exam history');
       enqueueSnackbar(err.message || 'Failed to load exam history', { 
         variant: 'error' 
       });
     } finally {
       setLoading(false);
+      setFilterLoading(false);
     }
   };
   
@@ -111,49 +174,100 @@ const AdminExamHistory = () => {
     fetchExamHistory(1, rowsPerPage);
   }, []);
   
-  // Handle filter changes
+  // Handle search form submission
+  const handleSearchSubmit = (e) => {
+    if (e) e.preventDefault();
+    handleApplyFilters();
+  };
+
+  // Handle filter changes with Enter key support
   const handleApplyFilters = () => {
-    const filters = {
-      status: statusFilter,
-      sort: sortBy,
-      search: searchQuery,
-      examId: selectedExam || undefined,
-      userId: selectedUser || undefined,
-      fromDate: dateRange.from || undefined,
-      toDate: dateRange.to || undefined
-    };
+    const filters = getCurrentFilters();
+    
+    console.log('=== APPLYING FILTERS ===');
+    console.log('Current filter state:', {
+      statusFilter,
+      sortBy,
+      searchQuery,
+      selectedExam,
+      dateRange
+    });
+    console.log('Processed filters:', filters);
     
     // Reset to first page when applying new filters
     setPage(0);
-    fetchExamHistory(1, rowsPerPage, filters);
+    
+    // Fetch data with new filters
+    fetchExamHistory(1, rowsPerPage, filters, true);
+  };
+
+  // Auto-apply filters when filter values change (except search)
+  const handleFilterChange = (filterType, value) => {
+    switch (filterType) {
+      case 'status':
+        setStatusFilter(value);
+        break;
+      case 'sort':
+        setSortBy(value);
+        break;
+      case 'fromDate':
+        setDateRange(prev => ({ ...prev, from: value }));
+        break;
+      case 'toDate':
+        setDateRange(prev => ({ ...prev, to: value }));
+        break;
+      default:
+        return;
+    }
+    
+    // Auto-apply filters after a short delay
+    setTimeout(() => {
+      handleApplyFilters();
+    }, 100);
+  };
+
+  // Enhanced search handler
+  const handleSearchKeyPress = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleApplyFilters();
+    }
   };
   
   // Handle reset filters
   const handleResetFilters = () => {
+    // Reset all filter states
     setStatusFilter('all');
     setSortBy('recent');
     setSearchQuery('');
     setSelectedExam('');
-    setSelectedUser('');
     setDateRange({ from: '', to: '' });
     
     // Reset to first page and fetch with default filters
     setPage(0);
-    fetchExamHistory(1, rowsPerPage);
+    
+    // Use setTimeout to ensure state updates before fetching
+    setTimeout(() => {
+      fetchExamHistory(1, rowsPerPage, {
+        status: 'all',
+        sort: 'recent'
+      });
+    }, 0);
   };
+  
+  // Helper to get current filter state
+  const getCurrentFilters = () => ({
+    status: statusFilter,
+    sort: sortBy,
+    search: searchQuery ? searchQuery.trim() : undefined,
+    fromDate: dateRange.from || undefined,
+    toDate: dateRange.to || undefined
+  });
   
   // Handle page change
   const handleChangePage = (event, newPage) => {
     setPage(newPage);
-    fetchExamHistory(newPage + 1, rowsPerPage, {
-      status: statusFilter,
-      sort: sortBy,
-      search: searchQuery,
-      examId: selectedExam || undefined,
-      userId: selectedUser || undefined,
-      fromDate: dateRange.from || undefined,
-      toDate: dateRange.to || undefined
-    });
+    fetchExamHistory(newPage + 1, rowsPerPage, getCurrentFilters());
   };
   
   // Handle rows per page change
@@ -161,20 +275,17 @@ const AdminExamHistory = () => {
     const newRowsPerPage = parseInt(event.target.value, 10);
     setRowsPerPage(newRowsPerPage);
     setPage(0);
-    fetchExamHistory(1, newRowsPerPage, {
-      status: statusFilter,
-      sort: sortBy,
-      search: searchQuery,
-      examId: selectedExam || undefined,
-      userId: selectedUser || undefined,
-      fromDate: dateRange.from || undefined,
-      toDate: dateRange.to || undefined
-    });
+    fetchExamHistory(1, newRowsPerPage, getCurrentFilters());
   };
   
   // Handle tab change
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
+    // If we're changing tabs, make sure we have the latest data
+    if (newValue !== activeTab) {
+      const filters = getCurrentFilters();
+      fetchExamHistory(page + 1, rowsPerPage, filters);
+    }
   };
 
   // Render status chip with appropriate color
@@ -234,20 +345,38 @@ const AdminExamHistory = () => {
         
         {/* Search and Filters */}
         <Paper elevation={1} sx={{ p: 2, mb: 3, borderRadius: 2 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: showFilters ? 2 : 0 }}>
+          <Box 
+            component="form" 
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleApplyFilters();
+            }}
+            sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: showFilters ? 2 : 0 }}
+          >
             <TextField
               label="Search"
               variant="outlined"
               size="small"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setSearchQuery(value);
+                debouncedSearch(value);
+              }}
               sx={{ flexGrow: 1, minWidth: 200 }}
+              placeholder="Search by exam title, user name or email"
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
                     <Search />
                   </InputAdornment>
                 ),
+              }}
+              onKeyPress={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleApplyFilters();
+                }
               }}
             />
             
@@ -256,6 +385,7 @@ const AdminExamHistory = () => {
               color="primary"
               onClick={handleApplyFilters}
               sx={{ px: 3 }}
+              type="submit"
             >
               Search
             </Button>
@@ -272,7 +402,7 @@ const AdminExamHistory = () => {
             
             <Button
               variant="outlined"
-              color="secondary"
+              color="error"
               startIcon={<Refresh />}
               onClick={handleResetFilters}
             >
@@ -290,7 +420,7 @@ const AdminExamHistory = () => {
                     <Select
                       labelId="status-filter-label"
                       value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
+                      onChange={(e) => handleFilterChange('status', e.target.value)}
                       label="Status"
                     >
                       <MenuItem value="all">All Statuses</MenuItem>
@@ -307,7 +437,7 @@ const AdminExamHistory = () => {
                     <Select
                       labelId="sort-by-label"
                       value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value)}
+                      onChange={(e) => handleFilterChange('sort', e.target.value)}
                       label="Sort By"
                     >
                       <MenuItem value="recent">Most Recent</MenuItem>
@@ -317,43 +447,8 @@ const AdminExamHistory = () => {
                   </FormControl>
                 </Grid>
                 
-                <Grid item xs={12} sm={6} md={3}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel id="exam-filter-label">Exam</InputLabel>
-                    <Select
-                      labelId="exam-filter-label"
-                      value={selectedExam}
-                      onChange={(e) => setSelectedExam(e.target.value)}
-                      label="Exam"
-                    >
-                      <MenuItem value="">All Exams</MenuItem>
-                      {historyData.summary?.exams?.map((exam) => (
-                        <MenuItem key={exam.examId} value={exam.examId}>
-                          {exam.title}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Grid>
-                
-                <Grid item xs={12} sm={6} md={3}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel id="user-filter-label">User</InputLabel>
-                    <Select
-                      labelId="user-filter-label"
-                      value={selectedUser}
-                      onChange={(e) => setSelectedUser(e.target.value)}
-                      label="User"
-                    >
-                      <MenuItem value="">All Users</MenuItem>
-                      {historyData.summary?.users?.map((user) => (
-                        <MenuItem key={user.userId} value={user.userId}>
-                          {user.name} ({user.username})
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Grid>
+
+
                 
                 <Grid item xs={12} sm={6} md={3}>
                   <TextField
@@ -362,8 +457,12 @@ const AdminExamHistory = () => {
                     size="small"
                     fullWidth
                     value={dateRange.from}
-                    onChange={(e) => setDateRange({ ...dateRange, from: e.target.value })}
+                    onChange={(e) => handleFilterChange('fromDate', e.target.value)}
                     InputLabelProps={{ shrink: true }}
+                    helperText="Start date (inclusive)"
+                    inputProps={{
+                      max: dateRange.to || undefined  // Prevent selecting date after "to" date
+                    }}
                   />
                 </Grid>
                 
@@ -374,8 +473,12 @@ const AdminExamHistory = () => {
                     size="small"
                     fullWidth
                     value={dateRange.to}
-                    onChange={(e) => setDateRange({ ...dateRange, to: e.target.value })}
+                    onChange={(e) => handleFilterChange('toDate', e.target.value)}
                     InputLabelProps={{ shrink: true }}
+                    helperText="End date (inclusive)"
+                    inputProps={{
+                      min: dateRange.from || undefined  // Prevent selecting date before "from" date
+                    }}
                   />
                 </Grid>
               </Grid>

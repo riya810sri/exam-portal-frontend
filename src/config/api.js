@@ -2,6 +2,26 @@ export const apiRequest = async (endpoint, data = null, headers = {}) => {
  
   const sessionId = localStorage.getItem("sessionId");
 
+  // Build URL with query parameters if they exist
+  let url = endpoint.url;
+  
+  // Handle params if explicitly passed as an endpoint property
+  if (endpoint.params && Object.keys(endpoint.params).length > 0) {
+    try {
+      const searchParams = new URLSearchParams();
+      Object.keys(endpoint.params).forEach(key => {
+        if (endpoint.params[key] !== undefined && endpoint.params[key] !== null && endpoint.params[key] !== '') {
+          searchParams.append(key, String(endpoint.params[key]));
+        }
+      });
+      if (searchParams.toString()) {
+        url += (url.includes('?') ? '&' : '?') + searchParams.toString();
+      }
+    } catch (err) {
+      console.error('Error building URL parameters:', err);
+    }
+  }
+
   const options = {
     method: endpoint.method,
     headers: {
@@ -11,15 +31,16 @@ export const apiRequest = async (endpoint, data = null, headers = {}) => {
     },
   };
   console.log("Final request headers:", options.headers);
+  console.log("Final URL with params:", url);
 
   if (data && endpoint.method !== "GET" && endpoint.method !== "HEAD") {
     options.body = JSON.stringify(data);
   }
 
-  console.log(`Making ${endpoint.method} request to: ${endpoint.url}`);
+  console.log(`Making ${endpoint.method} request to: ${url}`);
 
   try {
-    const response = await fetch(endpoint.url, options);
+    const response = await fetch(url, options);
     console.log("Response status:", response.status);
     
 
