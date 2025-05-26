@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { assignRole, getUsers, getRoles } from '../api/rolesApi';
 
 const AssignRole = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [formData, setFormData] = useState({
     userId: '',
     roleId: ''
@@ -22,9 +23,14 @@ const AssignRole = () => {
         getUsers(),
         getRoles()
       ]);
-      setUsers(usersData);
-      setRoles(rolesData);
+      console.log('Fetched users:', usersData);
+      console.log('Fetched roles:', rolesData);
+      
+      // Handle different response formats
+      setUsers(Array.isArray(usersData) ? usersData : usersData.users || []);
+      setRoles(Array.isArray(rolesData) ? rolesData : rolesData.roles || []);
     } catch (err) {
+      console.error('Error fetching data:', err);
       if (err.message === 'Please login to perform this action') {
         navigate('/login');
       } else {
@@ -39,6 +45,18 @@ const AssignRole = () => {
   useEffect(() => {
     fetchData();
   }, [navigate]);
+
+  // Handle URL parameters for pre-selecting user
+  useEffect(() => {
+    const urlParams = new URLSearchParams(location.search);
+    const userId = urlParams.get('userId');
+    if (userId) {
+      setFormData(prev => ({
+        ...prev,
+        userId: userId
+      }));
+    }
+  }, [location.search]);
 
   // Add a refresh button to manually refetch roles
   const handleRefresh = (e) => {
@@ -69,14 +87,28 @@ const AssignRole = () => {
     }
 
     try {
-      await assignRole(formData);
-      setSuccess('Role assigned successfully!');
-      setFormData({ userId: '', roleId: '' });
+      console.log('Assigning role with data:', formData);
+      const response = await assignRole(formData);
+      console.log('Assignment response:', response);
+      
+      // Handle different response formats
+      if (response.success || response.message?.includes('successfully')) {
+        const successMessage = response.message || 'Role assigned successfully!';
+        setSuccess(successMessage);
+        setFormData({ userId: '', roleId: '' });
+      } else {
+        throw new Error(response.message || 'Failed to assign role');
+      }
     } catch (err) {
+      console.error('Error assigning role:', err);
       if (err.message === 'Please login to perform this action') {
         navigate('/login');
+      } else if (err.response?.data?.message) {
+        setError(err.response.data.message);
+      } else if (err.message) {
+        setError(err.message);
       } else {
-        setError(err.response?.data?.message || 'Failed to assign role. Please try again.');
+        setError('Failed to assign role. Please try again.');
       }
     } finally {
       setLoading(false);

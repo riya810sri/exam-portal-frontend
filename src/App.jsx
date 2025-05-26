@@ -20,7 +20,8 @@ import ProtectedAdminRoute from './components/ProtectedAdminRoute'
 import ProtectedRoute from './components/ProtectedRoute'
 import CreateRole from './pages/CreateRole.jsx'
 import AssignRole from './pages/AssignRole.jsx'
-import CheckRole from './pages/CheckRole.jsx'
+import RoleManagement from './pages/RoleManagement.jsx'
+import UserRolesManagement from './pages/UserRolesManagement.jsx'
 import QuestionForm from './pages/QuestionForm.jsx'
 import QuestionList from './pages/QuestionList.jsx'
 import AvailableExams from './pages/AvailableExams.jsx'
@@ -238,10 +239,17 @@ useEffect(() => {
             </Layout>
           </ProtectedAdminRoute>
         } />
-        <Route path="/check-role" element={
+        <Route path="/role-management" element={
           <ProtectedAdminRoute>
             <Layout>
-              <CheckRole />
+              <RoleManagement />
+            </Layout>
+          </ProtectedAdminRoute>
+        } />
+        <Route path="/user-roles-management" element={
+          <ProtectedAdminRoute>
+            <Layout>
+              <UserRolesManagement />
             </Layout>
           </ProtectedAdminRoute>
         } />

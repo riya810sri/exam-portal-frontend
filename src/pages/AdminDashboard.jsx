@@ -365,6 +365,18 @@ const AdminDashboard = () => {
                   </Typography>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                     <ActionCard 
+                      to="/role-management"
+                      icon={<Security sx={{ color: '#1976d2' }} />}
+                      title="Role Management"
+                      description="Comprehensive role management CRUD"
+                    />
+                    <ActionCard 
+                      to="/user-roles-management"
+                      icon={<People sx={{ color: '#ff9800' }} />}
+                      title="Users with Roles"
+                      description="View all users and their assigned roles"
+                    />
+                    <ActionCard 
                       to="/create-role"
                       icon={<School sx={{ color: '#673ab7' }} />}
                       title="Create Role"
@@ -375,12 +387,6 @@ const AdminDashboard = () => {
                       icon={<Security sx={{ color: '#e91e63' }} />}
                       title="Assign Role"
                       description="Assign roles to users"
-                    />
-                    <ActionCard 
-                      to="/admin-register"
-                      icon={<People sx={{ color: '#3f51b5' }} />}
-                      title="Create Admin"
-                      description="Register a new admin user"
                     />
                   </Box>
                 </Paper>

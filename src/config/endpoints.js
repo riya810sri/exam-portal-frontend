@@ -150,4 +150,42 @@ export const EndPOINTS = {
         url: `${API_BASE_URL}/api/exams/${examId}`,
         method: Methods.PUT
     }),
+    
+    // Role Management Endpoints
+    createRole: {
+        url: `${API_BASE_URL}/api/roles`,
+        method: Methods.POST
+    },
+    getAllRoles: {
+        url: `${API_BASE_URL}/api/roles`,
+        method: Methods.GET
+    },
+    getRoleById: (roleId) => ({
+        url: `${API_BASE_URL}/api/roles/${roleId}`,
+        method: Methods.GET
+    }),
+    updateRole: (roleId) => ({
+        url: `${API_BASE_URL}/api/roles/${roleId}`,
+        method: Methods.PUT
+    }),
+    deleteRole: (roleId) => ({
+        url: `${API_BASE_URL}/api/roles/${roleId}`,
+        method: Methods.DELETE
+    }),
+    assignRole: {
+        url: `${API_BASE_URL}/api/roles/assign`,
+        method: Methods.POST
+    },
+    hasRole: {
+        url: `${API_BASE_URL}/api/roles/hasRole`,
+        method: Methods.GET
+    },
+    getUserWithRoles: (userId) => ({
+        url: `${API_BASE_URL}/api/roles/user/${userId}`,
+        method: Methods.GET
+    }),
+    getAllUsersWithRoles: {
+        url: `${API_BASE_URL}/api/roles/users`,
+        method: Methods.GET
+    },
 }

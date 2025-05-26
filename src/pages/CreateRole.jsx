@@ -42,22 +42,36 @@ const CreateRole = () => {
       const response = await createRole(roleData);
       console.log('Create role response:', response);
       
-      // Set success message
-      setSuccess(`Role "${roleData.name}" created successfully!`);
-      
-      // Reset form
-      setRoleData({ id: '', name: '', description: '' });
-      
-      // Redirect to assign role page after a short delay to show success message
-      setTimeout(() => {
-        navigate('/assign-role');
-      }, 1500);
+      // Handle different response formats
+      if (response.success || response.message?.includes('successfully')) {
+        // Set success message
+        const successMessage = response.message || `Role "${roleData.name}" created successfully!`;
+        setSuccess(successMessage);
+        
+        // Reset form
+        setRoleData({ id: '', name: '', description: '' });
+        
+        // Redirect to assign role page after a short delay to show success message
+        setTimeout(() => {
+          navigate('/assign-role');
+        }, 1500);
+      } else {
+        throw new Error(response.message || 'Failed to create role');
+      }
     } catch (err) {
+      console.error('Error creating role:', err);
+      
+      // Handle different error types
       if (err.message === 'Please login to perform this action') {
         navigate('/login');
+      } else if (err.response?.data?.message) {
+        setError(err.response.data.message);
+      } else if (err.response?.data?.error) {
+        setError(err.response.data.error);
+      } else if (err.message) {
+        setError(err.message);
       } else {
-        console.error('Error creating role:', err);
-        setError(err.response?.data?.message || 'Failed to create role. Please try again.');
+        setError('Failed to create role. Please try again.');
       }
     } finally {
       setLoading(false);
