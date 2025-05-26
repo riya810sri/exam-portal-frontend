@@ -96,6 +96,8 @@ useEffect(() => {
         <Route path="/" element={<Home />} />
         <Route path="/exam" element={<ExamList />} />
         <Route path="/exam/:id" element={<ExamDetails />}/>
+        {/* Add route for exam-details to match Dashboard links */}
+        <Route path="/exam-details/:id" element={<ExamDetails />}/>
 
         <Route path="/exam/:examId/add-question" element={<QuestionForm />} />
         <Route path="/admin/exams/:examId/add-question" element={<AddQuestionPage />} />
