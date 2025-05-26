@@ -225,13 +225,50 @@ const AllExam = () => {
   const getQuestionCount = (exam) => {
     console.log('AllExam - getQuestionCount input:', exam.title || 'Unknown exam');
     
-    if (exam.sections && exam.sections.mcqs) {
-      console.log('AllExam - Found mcqs section with length:', exam.sections.mcqs.length);
-      return exam.sections.mcqs.length;
+    // Check for direct totalQuestions property first (most reliable)
+    if (typeof exam.totalQuestions === 'number') {
+      console.log('AllExam - Found totalQuestions:', exam.totalQuestions);
+      return exam.totalQuestions;
     }
     
-    console.log('AllExam - No mcqs section found, returning default');
-    return '?';
+    // Check for questionCount property
+    if (typeof exam.questionCount === 'number') {
+      console.log('AllExam - Found questionCount:', exam.questionCount);
+      return exam.questionCount;
+    }
+    
+    // Calculate from sections if available
+    if (exam.sections) {
+      const mcqsCount = exam.sections.mcqs?.length || 0;
+      const shortAnswersCount = exam.sections.shortAnswers?.length || 0;
+      const totalFromSections = mcqsCount + shortAnswersCount;
+      
+      if (totalFromSections > 0) {
+        console.log('AllExam - Using sections count - MCQs:', mcqsCount, 'Short Answers:', shortAnswersCount);
+        return totalFromSections;
+      }
+    }
+    
+    // Check if there's a questions array directly
+    if (Array.isArray(exam.questions)) {
+      console.log('AllExam - Using questions array length:', exam.questions.length);
+      return exam.questions.length;
+    }
+    
+    // If we still don't have a count, check if mcqs exists directly at the top level
+    if (Array.isArray(exam.mcqs)) {
+      console.log('AllExam - Using top-level mcqs array length:', exam.mcqs.length);
+      return exam.mcqs.length;
+    }
+    
+    // If nothing else works, check for questionIds array
+    if (Array.isArray(exam.questionIds)) {
+      console.log('AllExam - Using questionIds array length:', exam.questionIds.length);
+      return exam.questionIds.length;
+    }
+    
+    console.log('AllExam - No question count found, returning default');
+    return 0; // Return 0 instead of "?" for better numeric display
   };
   
   const getStatusChipColor = (status) => {
