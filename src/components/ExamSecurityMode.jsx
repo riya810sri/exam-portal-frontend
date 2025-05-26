@@ -17,11 +17,103 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
   const [fullScreenError, setFullScreenError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [showFullscreenDialog, setShowFullscreenDialog] = useState(false);
+  const [isBlurred, setIsBlurred] = useState(false);
+  const [blurIntensity, setBlurIntensity] = useState(10);
   const { enqueueSnackbar } = useSnackbar();
   
   // Track if exam has been submitted to prevent multiple notifications
   const [isExamSubmitted, setIsExamSubmitted] = useState(examSubmitted || false);
   const fullscreenAttempted = useRef(false);
+
+  // Debug mode for testing (enable with URL parameter ?debug=true)
+  const isDebugMode = new URLSearchParams(window.location.search).get('debug') === 'true';
+  
+  // Global testing functions for debug mode
+  useEffect(() => {
+    if (isDebugMode) {
+      // Add global test functions for debugging
+      window.testScreenshotBlocking = {
+        testPrintScreen: () => {
+          console.log('🧪 Testing PrintScreen simulation');
+          document.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'PrintScreen',
+            keyCode: 44,
+            bubbles: true
+          }));
+        },
+        
+        testFnCombo: () => {
+          console.log('🧪 Testing Fn+Key simulation');
+          document.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Unidentified',
+            keyCode: 0,
+            bubbles: true
+          }));
+        },
+        
+        testRapidKeys: () => {
+          console.log('🧪 Testing rapid key sequence');
+          for(let i = 0; i < 6; i++) {
+            setTimeout(() => {
+              document.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'a',
+                keyCode: 65,
+                bubbles: true
+              }));
+            }, i * 80);
+          }
+        },
+        
+        testClipboard: async () => {
+          console.log('🧪 Testing clipboard monitoring');
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext('2d');
+            ctx.fillRect(0, 0, 1, 1);
+            canvas.toBlob(async (blob) => {
+              await navigator.clipboard.write([
+                new ClipboardItem({ 'image/png': blob })
+              ]);
+              console.log('🧪 Image added to clipboard for testing');
+            });
+          } catch (error) {
+            console.log('🧪 Clipboard test failed (expected in some browsers):', error);
+          }
+        },
+        
+        checkKeyHistory: () => {
+          console.log('🧪 Key press history:', window.keyPressHistory || []);
+        },
+        
+        showStatus: () => {
+          console.log('🧪 Security Status:', {
+            isActive,
+            isAdmin,
+            isExamSubmitted,
+            isBlurred,
+            blurIntensity,
+            isFullScreen,
+            debugMode: isDebugMode
+          });
+        }
+      };
+      
+      console.log('🧪 DEBUG MODE ENABLED - Available test functions:');
+      console.log('- window.testScreenshotBlocking.testPrintScreen()');
+      console.log('- window.testScreenshotBlocking.testFnCombo()');
+      console.log('- window.testScreenshotBlocking.testRapidKeys()');
+      console.log('- window.testScreenshotBlocking.testClipboard()');
+      console.log('- window.testScreenshotBlocking.checkKeyHistory()');
+      console.log('- window.testScreenshotBlocking.showStatus()');
+    }
+    
+    return () => {
+      if (isDebugMode && window.testScreenshotBlocking) {
+        delete window.testScreenshotBlocking;
+      }
+    };
+  }, [isDebugMode, isActive, isAdmin, isExamSubmitted, isBlurred, blurIntensity, isFullScreen]);
 
   // Update internal state when external examSubmitted prop changes
   useEffect(() => {
@@ -49,6 +141,59 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     setIsFullScreen(isCurrentlyFullScreen);
     return isCurrentlyFullScreen;
   }, []);
+
+  // Enhanced blur effect function
+  const applyBlurEffect = useCallback((intensity = 100, reason = 'security') => {
+    console.log(`[ExamSecurityMode] Applying blur effect with intensity ${intensity} for reason: ${reason}`);
+    setIsBlurred(true);
+    setBlurIntensity(intensity);
+    
+    // Apply blur to the main content
+    const contentElement = document.querySelector('.exam-security-mode');
+    if (contentElement) {
+      contentElement.style.filter = `blur(${intensity}px) brightness(0.7)`;
+      contentElement.style.transition = 'filter 0.3s ease-in-out';
+      contentElement.style.pointerEvents = 'none';
+    }
+    
+    // Show overlay message based on reason
+    const overlayMessage = reason === 'focus' 
+      ? 'Please return to the exam tab to continue' 
+      : 'Security protection active - blur applied';
+      
+    enqueueSnackbar(overlayMessage, {
+      variant: 'warning',
+      anchorOrigin: {
+        vertical: 'top',
+        horizontal: 'center',
+      },
+      autoHideDuration: 3000
+    });
+  }, [enqueueSnackbar]);
+
+  // Remove blur effect function
+  const removeBlurEffect = useCallback((reason = 'security') => {
+    console.log(`[ExamSecurityMode] Removing blur effect for reason: ${reason}`);
+    setIsBlurred(false);
+    
+    // Remove blur from the main content
+    const contentElement = document.querySelector('.exam-security-mode');
+    if (contentElement) {
+      contentElement.style.filter = 'none';
+      contentElement.style.pointerEvents = 'auto';
+    }
+    
+    if (reason === 'focus') {
+      enqueueSnackbar('Welcome back to the exam', {
+        variant: 'success',
+        anchorOrigin: {
+          vertical: 'top',
+          horizontal: 'center',
+        },
+        autoHideDuration: 2000
+      });
+    }
+  }, [enqueueSnackbar]);
 
   // Function to enter full-screen mode
   const enterFullScreen = useCallback(async () => {
@@ -245,9 +390,246 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     });
   }, [enqueueSnackbar]);
 
-  // Handle keyboard shortcuts
+  // ULTRA-AGGRESSIVE Screenshot Detection and Blocking System
   const handleKeyDown = useCallback((event) => {
     if (!isActive || isAdmin || isExamSubmitted) return;
+
+    // Comprehensive logging for debugging
+    console.log('[ExamSecurityMode] Key pressed:', {
+      key: event.key,
+      keyCode: event.keyCode,
+      which: event.which,
+      code: event.code,
+      location: event.location,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      shiftKey: event.shiftKey,
+      metaKey: event.metaKey,
+      timeStamp: event.timeStamp
+    });
+
+    // LAYER 1: DIRECT SCREENSHOT KEY COMBINATIONS
+    const isDirectScreenshot = (
+      // Standard PrintScreen variants
+      event.key === 'PrintScreen' ||
+      event.code === 'PrintScreen' ||
+      event.keyCode === 44 ||
+      event.keyCode === 42 ||
+      
+      // Windows Screenshot shortcuts
+      (event.ctrlKey && event.shiftKey && event.key === 'S') || // Chrome screenshot
+      (event.ctrlKey && event.key === 'PrintScreen') ||
+      (event.altKey && event.key === 'PrintScreen') ||
+      (event.shiftKey && event.key === 'PrintScreen') ||
+      (event.metaKey && event.key === 'PrintScreen') ||
+      
+      // Windows Snipping Tool
+      (event.metaKey && event.shiftKey && event.key === 'S') ||
+      (event.metaKey && event.shiftKey && event.code === 'KeyS') ||
+      
+      // Windows Game Bar
+      (event.metaKey && event.key === 'g') ||
+      (event.metaKey && event.key === 'G') ||
+      
+      // Mac screenshot combinations
+      (event.metaKey && event.shiftKey && event.key === '3') ||
+      (event.metaKey && event.shiftKey && event.key === '4') ||
+      (event.metaKey && event.shiftKey && event.key === '5') ||
+      (event.metaKey && event.shiftKey && event.key === '6') ||
+      (event.metaKey && event.ctrlKey && event.shiftKey && event.key === '3') ||
+      (event.metaKey && event.ctrlKey && event.shiftKey && event.key === '4') ||
+      
+      // Additional Windows shortcuts
+      (event.altKey && event.key === 'Tab') || // Alt+Tab (task switcher)
+      (event.ctrlKey && event.altKey && event.key === 'Tab') ||
+      (event.metaKey && event.key === 'Tab') ||
+      (event.metaKey && event.shiftKey && event.key === 'Tab')
+    );
+
+    // LAYER 2: FUNCTION KEY DETECTION (Fn combinations) - ENHANCED
+    const isFunctionKeyCombo = (
+      // F-keys that might be used with Fn for screenshot
+      (event.key && event.key.startsWith('F') && event.key.length <= 3) ||
+      (event.keyCode >= 112 && event.keyCode <= 135) || // F1-F24
+      
+      // Navigation keys (often used in Fn combinations)
+      event.key === 'Insert' ||
+      event.key === 'Home' ||
+      event.key === 'End' ||
+      event.key === 'PageUp' ||
+      event.key === 'PageDown' ||
+      event.key === 'Delete' ||
+      
+      // Keys that return keyCode 0 (common with Fn combinations)
+      event.keyCode === 0 ||
+      
+      // Unidentified keys (often Fn combinations)
+      event.key === 'Unidentified' ||
+      event.key === '' ||
+      
+      // Special hardware keys
+      (event.keyCode >= 166 && event.keyCode <= 183) ||
+      (event.keyCode >= 229 && event.keyCode <= 255) ||
+      
+      // Volume and media keys (potential Fn redirects)
+      event.key === 'AudioVolumeUp' ||
+      event.key === 'AudioVolumeDown' ||
+      event.key === 'AudioVolumeMute' ||
+      event.key === 'MediaPlayPause' ||
+      event.key === 'MediaStop' ||
+      event.key === 'MediaTrackNext' ||
+      event.key === 'MediaTrackPrevious' ||
+      
+      // Power and system keys
+      event.key === 'Power' ||
+      event.key === 'Sleep' ||
+      event.key === 'WakeUp'
+    );
+
+    // LAYER 3: BROWSER-SPECIFIC DETECTION - ENHANCED
+    const isBrowserSpecificScreenshot = (
+      // Chrome: Ctrl+Shift+I (DevTools with screenshot)
+      (event.ctrlKey && event.shiftKey && (event.key === 'I' || event.key === 'i')) ||
+      (event.ctrlKey && event.shiftKey && (event.key === 'J' || event.key === 'j')) ||
+      (event.ctrlKey && event.shiftKey && (event.key === 'C' || event.key === 'c')) ||
+      
+      // F12 DevTools
+      event.key === 'F12' ||
+      event.keyCode === 123 ||
+      
+      // Browser refresh (often used to bypass security)
+      event.key === 'F5' ||
+      (event.ctrlKey && (event.key === 'R' || event.key === 'r')) ||
+      (event.ctrlKey && event.shiftKey && (event.key === 'R' || event.key === 'r')) ||
+      
+      // View source
+      (event.ctrlKey && (event.key === 'U' || event.key === 'u')) ||
+      
+      // Save page
+      (event.ctrlKey && (event.key === 'S' || event.key === 's')) ||
+      
+      // Print
+      (event.ctrlKey && (event.key === 'P' || event.key === 'p')) ||
+      
+      // Find (can be used to access dev tools)
+      (event.ctrlKey && (event.key === 'F' || event.key === 'f')) ||
+      
+      // History
+      (event.ctrlKey && (event.key === 'H' || event.key === 'h')) ||
+      
+      // Extensions shortcut
+      (event.ctrlKey && event.shiftKey && (event.key === 'E' || event.key === 'e'))
+    );
+
+    // LAYER 4: SYSTEM-LEVEL DETECTION - ENHANCED
+    const isSystemLevelCapture = (
+      // Windows key combinations
+      event.metaKey || // Any Windows key combination
+      
+      // Alt+F4 (close window)
+      (event.altKey && event.key === 'F4') ||
+      
+      // Ctrl+Alt+Del simulation attempts
+      (event.ctrlKey && event.altKey && event.key === 'Delete') ||
+      
+      // System shortcuts that might be used maliciously
+      (event.ctrlKey && event.shiftKey && event.key === 'Escape') ||
+      
+      // Task manager
+      (event.ctrlKey && event.shiftKey && event.key === 'Escape') ||
+      
+      // Windows Run dialog
+      (event.metaKey && (event.key === 'R' || event.key === 'r'))
+    );
+
+    // LAYER 5: ADVANCED PATTERN DETECTION
+    const now = Date.now();
+    if (!window.keyPressHistory) window.keyPressHistory = [];
+    
+    // Track key press timing
+    window.keyPressHistory.push({
+      key: event.key,
+      timestamp: now,
+      keyCode: event.keyCode
+    });
+    
+    // Keep only last 10 key presses
+    if (window.keyPressHistory.length > 10) {
+      window.keyPressHistory = window.keyPressHistory.slice(-10);
+    }
+    
+    // Detect rapid key sequences (potential automation or panic)
+    const recentKeys = window.keyPressHistory.filter(k => now - k.timestamp < 1000);
+    const isRapidSequence = recentKeys.length >= 5;
+    
+    // Detect Fn+Key patterns (hardware specific)
+    const isLikelyFnCombo = (
+      (event.keyCode === 0 && event.key === 'Unidentified') ||
+      (event.location === 0 && event.key.length === 1 && event.keyCode === 0)
+    );
+
+    // COMPREHENSIVE SCREENSHOT DETECTION
+    if (isDirectScreenshot || isFunctionKeyCombo || isBrowserSpecificScreenshot || 
+        isSystemLevelCapture || isRapidSequence || isLikelyFnCombo) {
+      
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      
+      console.log('[ExamSecurityMode] SCREENSHOT ATTEMPT BLOCKED:', {
+        type: isDirectScreenshot ? 'DIRECT' : 
+              isFunctionKeyCombo ? 'FUNCTION_KEY' : 
+              isBrowserSpecificScreenshot ? 'BROWSER_SPECIFIC' : 
+              isSystemLevelCapture ? 'SYSTEM_LEVEL' :
+              isRapidSequence ? 'RAPID_SEQUENCE' : 'FN_COMBO',
+        key: event.key,
+        keyCode: event.keyCode,
+        modifiers: {
+          ctrl: event.ctrlKey,
+          alt: event.altKey,
+          shift: event.shiftKey,
+          meta: event.metaKey
+        },
+        suspiciousPattern: isRapidSequence ? 'RAPID_KEYS' : 'NORMAL'
+      });
+      
+      // Apply intensive blur effect based on threat level
+      const blurLevel = isDirectScreenshot ? 70 : 
+                       isFunctionKeyCombo ? 60 : 
+                       isSystemLevelCapture ? 80 : 50;
+      
+      applyBlurEffect(blurLevel, 'screenshot');
+      
+      // Show stern warning
+      enqueueSnackbar('🚫 SCREENSHOT BLOCKED! This action is strictly prohibited during the exam.', {
+        variant: 'error',
+        anchorOrigin: {
+          vertical: 'top',
+          horizontal: 'center',
+        },
+        autoHideDuration: 8000,
+        persist: true
+      });
+      
+      // Additional security notification for severe violations
+      if (isDirectScreenshot || isSystemLevelCapture) {
+        setTimeout(() => {
+          enqueueSnackbar('⚠️ SEVERE SECURITY VIOLATION LOGGED! Repeated attempts may result in exam termination.', {
+            variant: 'error',
+            anchorOrigin: {
+              vertical: 'bottom',
+              horizontal: 'center',
+            },
+            autoHideDuration: 12000
+          });
+        }, 1000);
+      }
+      
+      // Remove blur after appropriate time based on violation severity
+      const blurDuration = isDirectScreenshot || isSystemLevelCapture ? 8000 : 5000;
+      setTimeout(() => removeBlurEffect('screenshot'), blurDuration);
+      return;
+    }
 
     // Allow Escape key to exit full-screen
     if (event.key === 'Escape') {
@@ -266,6 +648,9 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       event.key === 'F12'
     ) {
       event.preventDefault();
+      console.log('[ExamSecurityMode] Security violation detected via keyboard');
+      applyBlurEffect(15, 'violation');
+      
       enqueueSnackbar('This action is not allowed during the exam', { 
         variant: 'warning',
         anchorOrigin: {
@@ -273,24 +658,177 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
           horizontal: 'center',
         }
       });
+      
+      // Remove blur after 2 seconds
+      setTimeout(() => removeBlurEffect('violation'), 2000);
     }
 
     // Track the last key pressed
     window.lastKeyPressed = event.key;
-  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar]);
+  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar, applyBlurEffect, removeBlurEffect]);
 
-  // Handle context menu (right-click)
-  const handleContextMenu = useCallback((event) => {
+  // Enhanced clipboard monitoring for screenshot detection
+  const monitorClipboard = useCallback(async () => {
     if (!isActive || isAdmin || isExamSubmitted) return;
+    
+    try {
+      // Check if clipboard contains image data (screenshot detection)
+      if (navigator.clipboard && navigator.clipboard.read) {
+        const clipboardItems = await navigator.clipboard.read();
+        
+        for (const clipboardItem of clipboardItems) {
+          for (const type of clipboardItem.types) {
+            if (type.startsWith('image/')) {
+              console.log('[ExamSecurityMode] Image detected in clipboard - potential screenshot');
+              
+              // Clear clipboard
+              await navigator.clipboard.writeText('');
+              
+              // Apply severe blur
+              applyBlurEffect(60, 'clipboard-screenshot');
+              
+              enqueueSnackbar('🚫 CLIPBOARD SCREENSHOT DETECTED! Content cleared for security.', {
+                variant: 'error',
+                anchorOrigin: {
+                  vertical: 'center',
+                  horizontal: 'center',
+                },
+                autoHideDuration: 10000
+              });
+              
+              setTimeout(() => removeBlurEffect('clipboard-screenshot'), 8000);
+              break;
+            }
+          }
+        }
+      }
+    } catch (error) {
+      // Clipboard access denied or not supported - this is actually good for security
+      console.log('[ExamSecurityMode] Clipboard access restricted (good for security)');
+    }
+  }, [isActive, isAdmin, isExamSubmitted, applyBlurEffect, removeBlurEffect, enqueueSnackbar]);
+
+  // Advanced mouse event blocking
+  const handleMouseDown = useCallback((event) => {
+    if (!isActive || isAdmin || isExamSubmitted) return;
+    
+    // Block middle mouse button (often used for quick actions)
+    if (event.button === 1) {
+      event.preventDefault();
+      event.stopPropagation();
+      
+      enqueueSnackbar('Middle mouse button is disabled during exam', {
+        variant: 'warning',
+        anchorOrigin: {
+          vertical: 'top',
+          horizontal: 'center',
+        },
+        autoHideDuration: 3000
+      });
+    }
+    
+    // Detect rapid clicking patterns (potential automation)
+    const now = Date.now();
+    if (!window.lastClickTime) window.lastClickTime = 0;
+    
+    if (now - window.lastClickTime < 100) { // Less than 100ms between clicks
+      event.preventDefault();
+      applyBlurEffect(20, 'rapid-clicking');
+      
+      enqueueSnackbar('⚠️ Suspicious clicking pattern detected', {
+        variant: 'warning',
+        anchorOrigin: {
+          vertical: 'top',
+          horizontal: 'center',
+        },
+        autoHideDuration: 5000
+      });
+      
+      setTimeout(() => removeBlurEffect('rapid-clicking'), 3000);
+    }
+    
+    window.lastClickTime = now;
+  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar, applyBlurEffect, removeBlurEffect]);
+
+  // Block text selection and drag operations
+  const handleSelectStart = useCallback((event) => {
+    if (!isActive || isAdmin || isExamSubmitted) return;
+    
+    // Allow text selection only in input fields and textareas
+    const target = event.target;
+    const isInputField = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || 
+                        target.contentEditable === 'true' || target.isContentEditable;
+    
+    if (!isInputField) {
+      event.preventDefault();
+    }
+  }, [isActive, isAdmin, isExamSubmitted]);
+
+  // Mobile screenshot detection (volume button combinations)
+  const handleTouchStart = useCallback((event) => {
+    if (!isActive || isAdmin || isExamSubmitted) return;
+    
+    // Detect potential screenshot gestures on mobile
+    if (event.touches.length >= 3) {
+      console.log('[ExamSecurityMode] Multi-touch detected - potential screenshot gesture');
+      
+      applyBlurEffect(30, 'mobile-screenshot');
+      
+      enqueueSnackbar('🚫 Multi-touch gestures blocked during exam', {
+        variant: 'error',
+        anchorOrigin: {
+          vertical: 'top',
+          horizontal: 'center',
+        },
+        autoHideDuration: 5000
+      });
+      
+      setTimeout(() => removeBlurEffect('mobile-screenshot'), 4000);
+    }
+  }, [isActive, isAdmin, isExamSubmitted, applyBlurEffect, removeBlurEffect, enqueueSnackbar]);
+
+  // Prevent drag and drop operations
+  const handleDragStart = useCallback((event) => {
+    if (!isActive || isAdmin || isExamSubmitted) return;
+    
     event.preventDefault();
-    enqueueSnackbar('Right-click is disabled during the exam', { 
+    event.stopPropagation();
+    
+    enqueueSnackbar('Drag and drop is disabled during exam', {
       variant: 'warning',
       anchorOrigin: {
         vertical: 'top',
         horizontal: 'center',
-      }
+      },
+      autoHideDuration: 3000
     });
   }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar]);
+
+  // Enhanced context menu blocking (right-click)
+  const handleContextMenu = useCallback((event) => {
+    if (!isActive || isAdmin || isExamSubmitted) return;
+    
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    
+    console.log('[ExamSecurityMode] Context menu attempt blocked');
+    
+    // Apply blur effect for right-click attempts
+    applyBlurEffect(15, 'context-menu');
+    
+    enqueueSnackbar('🚫 Right-click is strictly disabled during the exam', { 
+      variant: 'warning',
+      anchorOrigin: {
+        vertical: 'top',
+        horizontal: 'center',
+      },
+      autoHideDuration: 4000
+    });
+    
+    // Remove blur after 3 seconds
+    setTimeout(() => removeBlurEffect('context-menu'), 3000);
+  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar, applyBlurEffect, removeBlurEffect]);
 
   // Handle full-screen change event
   const handleFullScreenChange = useCallback(() => {
@@ -322,6 +860,9 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       if (!wasEscapePressed && !isExamSubmitted && !fullScreenError) {
         // Re-enter full-screen if accidentally exited and not via Escape key
         console.log('[ExamSecurityMode] Auto re-entering full-screen mode');
+        // Apply blur effect while re-entering fullscreen
+        applyBlurEffect(20, 'fullscreen-exit');
+        
         // Show dialog instead of auto re-entering, which may fail
         setShowFullscreenDialog(true);
         
@@ -332,6 +873,9 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
             horizontal: 'center',
           }
         });
+        
+        // Remove blur after showing dialog
+        setTimeout(() => removeBlurEffect('fullscreen-exit'), 2000);
       } else if (wasEscapePressed && !isExamSubmitted) {
         // Clear the last key pressed
         window.lastKeyPressed = null;
@@ -357,18 +901,275 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       if (checkFullScreenState()) {
         exitFullScreen();
       }
+      // Remove any existing blur effects
+      removeBlurEffect('cleanup');
       return;
     }
 
     console.log('[ExamSecurityMode] Setting up security mode event listeners');
     
-    // Add event listeners
-    document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('contextmenu', handleContextMenu);
+    // Window focus/blur handlers for tab switching detection
+    const handleWindowFocus = () => {
+      console.log('[ExamSecurityMode] Window gained focus');
+      removeBlurEffect('focus');
+    };
+    
+    const handleWindowBlur = () => {
+      console.log('[ExamSecurityMode] Window lost focus - applying blur effect');
+      applyBlurEffect(15, 'focus');
+    };
+    
+    // Visibility change handler for additional tab switching detection
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        console.log('[ExamSecurityMode] Page became hidden - applying blur effect');
+        applyBlurEffect(18, 'visibility');
+      } else {
+        console.log('[ExamSecurityMode] Page became visible - removing blur effect');
+        removeBlurEffect('visibility');
+      }
+    };
+    
+    // DevTools detection handler
+    const handleDevToolsDetection = () => {
+      console.log('[ExamSecurityMode] DevTools potentially opened - applying blur effect');
+      applyBlurEffect(20, 'devtools');
+      
+      enqueueSnackbar('Developer tools access is blocked during the exam', {
+        variant: 'error',
+        anchorOrigin: {
+          vertical: 'top',
+          horizontal: 'center',
+        },
+        autoHideDuration: 4000
+      });
+      
+      // Remove blur after 4 seconds
+      setTimeout(() => removeBlurEffect('devtools'), 4000);
+    };
+    
+    // Enhanced DevTools detection using window resize
+    let devToolsOpen = false;
+    const checkDevTools = () => {
+      const threshold = 160;
+      const heightDiff = window.outerHeight - window.innerHeight;
+      const widthDiff = window.outerWidth - window.innerWidth;
+      
+      if (heightDiff > threshold || widthDiff > threshold) {
+        if (!devToolsOpen) {
+          devToolsOpen = true;
+          handleDevToolsDetection();
+        }
+      } else {
+        devToolsOpen = false;
+      }
+    };
+    
+    // Browser extension detection
+    const detectBrowserExtensions = () => {
+      // Common screenshot extension detection
+      const suspiciousExtensions = [
+        'chrome-extension://',
+        'moz-extension://',
+        'ms-browser-extension://',
+        'safari-extension://'
+      ];
+      
+      // Check for common screenshot extension artifacts
+      const extensionElements = document.querySelectorAll('[class*="screenshot"], [id*="screenshot"], [class*="capture"], [id*="capture"]');
+      
+      if (extensionElements.length > 0) {
+        console.log('[ExamSecurityMode] Potential screenshot extension detected');
+        applyBlurEffect(40, 'extension-detected');
+        
+        enqueueSnackbar('⚠️ Screenshot extensions detected! Please disable all browser extensions.', {
+          variant: 'warning',
+          anchorOrigin: {
+            vertical: 'top',
+            horizontal: 'center',
+          },
+          autoHideDuration: 8000
+        });
+        
+        setTimeout(() => removeBlurEffect('extension-detected'), 6000);
+      }
+      
+      // Check for injected scripts that might be screenshot tools
+      const scripts = Array.from(document.scripts);
+      const suspiciousScripts = scripts.filter(script => 
+        script.src && suspiciousExtensions.some(ext => script.src.includes(ext))
+      );
+      
+      if (suspiciousScripts.length > 0) {
+        console.log('[ExamSecurityMode] Suspicious extension scripts detected');
+        applyBlurEffect(50, 'suspicious-scripts');
+        
+        enqueueSnackbar('🚫 Unauthorized scripts detected! Exam security compromised.', {
+          variant: 'error',
+          anchorOrigin: {
+            vertical: 'center',
+            horizontal: 'center',
+          },
+          autoHideDuration: 10000
+        });
+        
+        setTimeout(() => removeBlurEffect('suspicious-scripts'), 8000);
+      }
+    };
+    
+    // Advanced screenshot attempt detection via DOM manipulation
+    const detectDOMManipulation = () => {
+      // Monitor for new elements that might be screenshot overlays
+      const observer = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+          if (mutation.type === 'childList') {
+            mutation.addedNodes.forEach((node) => {
+              if (node.nodeType === Node.ELEMENT_NODE) {
+                const element = node;
+                const suspiciousClasses = ['screenshot', 'capture', 'snip', 'clip', 'grab'];
+                const suspiciousIds = ['screenshot', 'capture', 'snip', 'clip', 'grab'];
+                
+                const hasSuspiciousClass = suspiciousClasses.some(cls => 
+                  element.className && element.className.toLowerCase().includes(cls)
+                );
+                
+                const hasSuspiciousId = suspiciousIds.some(id => 
+                  element.id && element.id.toLowerCase().includes(id)
+                );
+                
+                if (hasSuspiciousClass || hasSuspiciousId) {
+                  console.log('[ExamSecurityMode] Suspicious DOM element detected:', element);
+                  element.remove(); // Remove the suspicious element
+                  
+                  applyBlurEffect(35, 'dom-manipulation');
+                  
+                  enqueueSnackbar('🚫 Suspicious content blocked! Screenshot tools detected.', {
+                    variant: 'error',
+                    anchorOrigin: {
+                      vertical: 'top',
+                      horizontal: 'center',
+                    },
+                    autoHideDuration: 6000
+                  });
+                  
+                  setTimeout(() => removeBlurEffect('dom-manipulation'), 4000);
+                }
+              }
+            });
+          }
+        });
+      });
+      
+      // Start observing
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'id']
+      });
+      
+      return observer;
+    };
+    
+    // Add DevTools detection
+    const devToolsInterval = setInterval(checkDevTools, 1000);
+    
+    // Set up clipboard monitoring interval
+    const clipboardInterval = setInterval(monitorClipboard, 2000);
+    
+    // Set up browser extension detection
+    const extensionInterval = setInterval(detectBrowserExtensions, 3000);
+    
+    // Set up DOM manipulation monitoring
+    const domObserver = detectDOMManipulation();
+    
+    // ULTRA-COMPREHENSIVE EVENT LISTENERS
+    // Keyboard events (multiple phases for maximum coverage)
+    document.addEventListener('keydown', handleKeyDown, true); // Capture phase
+    document.addEventListener('keydown', handleKeyDown, false); // Bubble phase
+    document.addEventListener('keyup', handleKeyDown, true);
+    document.addEventListener('keypress', handleKeyDown, true);
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keyup', handleKeyDown, true);
+    
+    // Mouse and touch events
+    document.addEventListener('contextmenu', handleContextMenu, true);
+    document.addEventListener('mousedown', handleMouseDown, true);
+    document.addEventListener('selectstart', handleSelectStart, true);
+    document.addEventListener('dragstart', handleDragStart, true);
+    document.addEventListener('drop', handleDragStart, true);
+    document.addEventListener('touchstart', handleTouchStart, true);
+    
+    // Fullscreen events
     document.addEventListener('fullscreenchange', handleFullScreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullScreenChange);
     document.addEventListener('mozfullscreenchange', handleFullScreenChange);
     document.addEventListener('MSFullscreenChange', handleFullScreenChange);
+    
+    // Window and focus events
+    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('blur', handleWindowBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('resize', checkDevTools);
+    
+    // Additional security events
+    window.addEventListener('beforeunload', (e) => {
+      if (isActive && !isAdmin && !isExamSubmitted) {
+        e.preventDefault();
+        e.returnValue = 'Are you sure you want to leave the exam?';
+        return 'Are you sure you want to leave the exam?';
+      }
+    });
+    
+    // Advanced screenshot blocking using Page Visibility API
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && isActive && !isAdmin && !isExamSubmitted) {
+        console.log('[ExamSecurityMode] Page hidden - potential screenshot app usage');
+        applyBlurEffect(25, 'page-hidden');
+        
+        setTimeout(() => {
+          if (!document.hidden) {
+            removeBlurEffect('page-hidden');
+          }
+        }, 2000);
+      }
+    });
+    
+    // Prevent common browser shortcuts using CSS (additional layer)
+    const styleElement = document.createElement('style');
+    styleElement.textContent = `
+      * {
+        -webkit-user-select: none !important;
+        -moz-user-select: none !important;
+        -ms-user-select: none !important;
+        user-select: none !important;
+        -webkit-touch-callout: none !important;
+        -webkit-tap-highlight-color: transparent !important;
+      }
+      
+      input, textarea, [contenteditable="true"] {
+        -webkit-user-select: text !important;
+        -moz-user-select: text !important;
+        -ms-user-select: text !important;
+        user-select: text !important;
+      }
+      
+      body {
+        -webkit-app-region: no-drag !important;
+        overscroll-behavior: none !important;
+      }
+      
+      /* Hide potential screenshot extension UI */
+      [class*="screenshot"]:not(.exam-security-mode *),
+      [id*="screenshot"]:not(.exam-security-mode *),
+      [class*="capture"]:not(.exam-security-mode *),
+      [id*="capture"]:not(.exam-security-mode *) {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+      }
+    `;
+    document.head.appendChild(styleElement);
     
     // Automatically enter fullscreen mode when exam starts
     // This will bypass the fullscreen dialog and immediately go fullscreen
@@ -402,13 +1203,66 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         exitFullScreen();
       }
       
-      // Remove event listeners
-      document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('contextmenu', handleContextMenu);
+      // Remove blur effects
+      removeBlurEffect('cleanup');
+      
+      // Clear intervals
+      if (devToolsInterval) {
+        clearInterval(devToolsInterval);
+      }
+      if (clipboardInterval) {
+        clearInterval(clipboardInterval);
+      }
+      if (extensionInterval) {
+        clearInterval(extensionInterval);
+      }
+      
+      // Disconnect DOM observer
+      if (domObserver) {
+        domObserver.disconnect();
+      }
+      
+      // Remove all keyboard event listeners (all phases)
+      document.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('keydown', handleKeyDown, false);
+      document.removeEventListener('keyup', handleKeyDown, true);
+      document.removeEventListener('keypress', handleKeyDown, true);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keyup', handleKeyDown, true);
+      
+      // Remove mouse and touch event listeners
+      document.removeEventListener('contextmenu', handleContextMenu, true);
+      document.removeEventListener('mousedown', handleMouseDown, true);
+      document.removeEventListener('selectstart', handleSelectStart, true);
+      document.removeEventListener('dragstart', handleDragStart, true);
+      document.removeEventListener('drop', handleDragStart, true);
+      document.removeEventListener('touchstart', handleTouchStart, true);
+      
+      // Remove fullscreen event listeners
       document.removeEventListener('fullscreenchange', handleFullScreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullScreenChange);
       document.removeEventListener('mozfullscreenchange', handleFullScreenChange);
       document.removeEventListener('MSFullscreenChange', handleFullScreenChange);
+      
+      // Remove window and focus event listeners
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('blur', handleWindowBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('resize', checkDevTools);
+      
+      // Remove the security CSS
+      const styleElements = document.querySelectorAll('style');
+      styleElements.forEach(style => {
+        if (style.textContent && style.textContent.includes('-webkit-user-select: none')) {
+          style.remove();
+        }
+      });
+      
+      // Reset CSS properties that might have been modified
+      document.body.style.userSelect = '';
+      document.body.style.webkitUserSelect = '';
+      document.body.style.mozUserSelect = '';
+      document.body.style.msUserSelect = '';
     };
   }, [
     isActive, 
@@ -419,7 +1273,9 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     handleKeyDown, 
     handleContextMenu, 
     checkFullScreenState,
-    fullScreenError
+    fullScreenError,
+    applyBlurEffect,
+    removeBlurEffect
   ]);
 
   // Listen for custom exam submission events
@@ -446,8 +1302,79 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
   }, [checkFullScreenState, exitFullScreen]);
 
   return (
-    <div className="exam-security-mode" style={{ height: '100%' }}>
+    <div className="exam-security-mode" style={{ height: '100%', position: 'relative' }}>
       {children}
+      
+      {/* Security Status Indicator */}
+      {isActive && !isAdmin && !isExamSubmitted && (
+        <Box
+          sx={{
+            position: 'fixed',
+            bottom: 16,
+            right: 16,
+            zIndex: 9997,
+            bgcolor: 'success.main',
+            color: 'white',
+            p: 1,
+            borderRadius: '50%',
+            width: 48,
+            height: 48,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            animation: 'securityPulse 2s infinite',
+            cursor: 'help',
+            boxShadow: 3,
+          }}
+          title="Exam Security Active - Screenshot Protection Enabled"
+        >
+          🛡️
+        </Box>
+      )}
+      
+      {/* Enhanced Blur Overlay for Security Violations */}
+      {isBlurred && (
+        <Box
+          sx={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.7)',
+            backdropFilter: `blur(${blurIntensity}px)`,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 9998,
+            color: 'white',
+            textAlign: 'center',
+            animation: 'blurFadeIn 0.3s ease-in-out',
+          }}
+        >
+          <Typography variant="h3" sx={{ mb: 2, fontWeight: 'bold', color: '#ff4444' }}>
+            🚫 SECURITY VIOLATION DETECTED
+          </Typography>
+          <Typography variant="h5" sx={{ mb: 3, color: '#ffaa00' }}>
+            Screenshot attempt blocked for exam integrity
+          </Typography>
+          <Box sx={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: 1,
+            animation: 'pulse 2s infinite',
+            flexDirection: 'column'
+          }}>
+            <Typography variant="h6" sx={{ color: '#ffffff' }}>
+              Content is protected during security check
+            </Typography>
+            <Typography variant="body1" sx={{ mt: 2, opacity: 0.8 }}>
+              Please wait or return focus to continue...
+            </Typography>
+          </Box>
+        </Box>
+      )}
       
       {/* Fullscreen request dialog - triggered by user interaction */}
       <Dialog
@@ -527,6 +1454,44 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
           </Typography>
         </Box>
       )}
+      
+      {/* CSS animations for blur effects and security indicator */}
+      <style jsx>{`
+        @keyframes blurFadeIn {
+          from {
+            opacity: 0;
+            backdrop-filter: blur(0px);
+          }
+          to {
+            opacity: 1;
+            backdrop-filter: blur(${blurIntensity}px);
+          }
+        }
+        
+        @keyframes pulse {
+          0%, 100% {
+            opacity: 1;
+          }
+          50% {
+            opacity: 0.7;
+          }
+        }
+        
+        @keyframes securityPulse {
+          0% {
+            transform: scale(1);
+            box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7);
+          }
+          70% {
+            transform: scale(1.05);
+            box-shadow: 0 0 0 10px rgba(76, 175, 80, 0);
+          }
+          100% {
+            transform: scale(1);
+            box-shadow: 0 0 0 0 rgba(76, 175, 80, 0);
+          }
+        }
+      `}</style>
     </div>
   );
 };
