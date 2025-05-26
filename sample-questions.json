@@ -1,0 +1,48 @@
+{
+  "questions": [
+    {
+      "type": "MCQ",
+      "text": "What is the capital of India?",
+      "options": ["Mumbai", "Delhi", "Kolkata", "Chennai"],
+      "correctAnswer": "Delhi"
+    },
+    {
+      "type": "ShortAnswer",
+      "text": "Explain the concept of closures in JavaScript",
+      "correctAnswer": "A closure is a function that has access to variables from an outer function that has already returned."
+    },
+    {
+      "type": "MCQ",
+      "text": "Which HTTP status code represents success?",
+      "options": ["200", "404", "500", "302"],
+      "correctAnswer": "200"
+    },
+    {
+      "type": "Practical",
+      "text": "Write a function to reverse a string in JavaScript",
+      "correctAnswer": "function reverseString(str) { return str.split('').reverse().join(''); }"
+    },
+    {
+      "type": "MCQ",
+      "text": "What is React?",
+      "options": ["Library", "Framework", "Language", "Database"],
+      "correctAnswer": "Library"
+    },
+    {
+      "type": "ShortAnswer",
+      "text": "What is the difference between let and var in JavaScript?",
+      "correctAnswer": "let has block scope while var has function scope. let cannot be redeclared in the same scope."
+    },
+    {
+      "type": "MCQ",
+      "text": "Which of the following is NOT a JavaScript data type?",
+      "options": ["String", "Boolean", "Integer", "Symbol"],
+      "correctAnswer": "Integer"
+    },
+    {
+      "type": "Practical",
+      "text": "Create a function that checks if a number is prime",
+      "correctAnswer": "function isPrime(n) { if (n <= 1) return false; for (let i = 2; i <= Math.sqrt(n); i++) { if (n % i === 0) return false; } return true; }"
+    }
+  ]
+}
