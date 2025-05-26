@@ -82,6 +82,16 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
           }
         },
         
+        testBlankScreen: () => {
+          console.log('🧪 Testing blank screen protection');
+          // Simulate a direct screenshot attempt that will trigger blank screen
+          document.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'PrintScreen',
+            keyCode: 44,
+            bubbles: true
+          }));
+        },
+        
         checkKeyHistory: () => {
           console.log('🧪 Key press history:', window.keyPressHistory || []);
         },
@@ -104,6 +114,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       console.log('- window.testScreenshotBlocking.testFnCombo()');
       console.log('- window.testScreenshotBlocking.testRapidKeys()');
       console.log('- window.testScreenshotBlocking.testClipboard()');
+      console.log('- window.testScreenshotBlocking.testBlankScreen()');
       console.log('- window.testScreenshotBlocking.checkKeyHistory()');
       console.log('- window.testScreenshotBlocking.showStatus()');
     }
@@ -142,7 +153,75 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     return isCurrentlyFullScreen;
   }, []);
 
-  // Enhanced blur effect function
+  // Enhanced blank screen protection for screenshots
+  const applyBlankScreen = useCallback((duration = 2000, reason = 'screenshot') => {
+    console.log(`[ExamSecurityMode] Applying blank screen protection for reason: ${reason}`);
+    
+    // Create or get the blank screen overlay
+    let blankOverlay = document.getElementById('exam-blank-screen-overlay');
+    if (!blankOverlay) {
+      blankOverlay = document.createElement('div');
+      blankOverlay.id = 'exam-blank-screen-overlay';
+      blankOverlay.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background: white;
+        z-index: 999999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: Arial, sans-serif;
+        font-size: 24px;
+        color: #666;
+        user-select: none;
+        pointer-events: none;
+      `;
+      document.body.appendChild(blankOverlay);
+    }
+    
+    // Show blank screen immediately
+    blankOverlay.style.display = 'flex';
+    blankOverlay.innerHTML = `
+      <div style="text-align: center;">
+        <div style="font-size: 48px; margin-bottom: 20px;">🛡️</div>
+        <div>Content Protected</div>
+        <div style="font-size: 16px; margin-top: 10px;">Screenshot prevention active</div>
+      </div>
+    `;
+    
+    // Hide the actual content completely
+    const contentElement = document.querySelector('.exam-security-mode');
+    if (contentElement) {
+      contentElement.style.visibility = 'hidden';
+      contentElement.style.opacity = '0';
+    }
+    
+    // Remove blank screen after specified duration
+    setTimeout(() => {
+      if (blankOverlay) {
+        blankOverlay.style.display = 'none';
+      }
+      if (contentElement) {
+        contentElement.style.visibility = 'visible';
+        contentElement.style.opacity = '1';
+      }
+    }, duration);
+    
+    // Show notification
+    enqueueSnackbar('🚫 SCREENSHOT BLOCKED! Content protected with blank screen.', {
+      variant: 'error',
+      anchorOrigin: {
+        vertical: 'top',
+        horizontal: 'center',
+      },
+      autoHideDuration: 3000
+    });
+  }, [enqueueSnackbar]);
+
+  // Enhanced blur effect function (kept for other security purposes)
   const applyBlurEffect = useCallback((intensity = 100, reason = 'security') => {
     console.log(`[ExamSecurityMode] Applying blur effect with intensity ${intensity} for reason: ${reason}`);
     setIsBlurred(true);
@@ -593,7 +672,14 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         suspiciousPattern: isRapidSequence ? 'RAPID_KEYS' : 'NORMAL'
       });
       
-      // Apply intensive blur effect based on threat level
+      // Apply blank screen protection for screenshot attempts
+      const blankDuration = isDirectScreenshot ? 3000 : 
+                           isFunctionKeyCombo ? 2500 : 
+                           isSystemLevelCapture ? 4000 : 2000;
+      
+      applyBlankScreen(blankDuration, 'screenshot');
+      
+      // Also apply blur effect as secondary protection
       const blurLevel = isDirectScreenshot ? 70 : 
                        isFunctionKeyCombo ? 60 : 
                        isSystemLevelCapture ? 80 : 50;
