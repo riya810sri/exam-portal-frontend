@@ -398,14 +398,7 @@ const ExamHistory = () => {
                       </TableBody>
                     </Table>
                   </TableContainer>
-                  <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between' }}>
-                    <Button
-                      variant="contained"
-                      component={Link}
-                      to={`/attend-exam/${exam.examId}`}
-                    >
-                      Take Exam Again
-                    </Button>
+                  <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end' }}>
                     <Button
                       variant="outlined"
                       component={Link}

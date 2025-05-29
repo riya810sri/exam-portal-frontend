@@ -441,11 +441,31 @@ const examAttendanceApi = {
         throw new Error('No authentication token found');
       }
       
+      // Clean up empty parameters to avoid sending undefined values
+      const cleanParams = {};
+      Object.keys(params).forEach(key => {
+        if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+          cleanParams[key] = params[key];
+        }
+      });
+      
+      console.log('Clean params for API request:', cleanParams);
+      
+      // Build the URL with query parameters directly
+      let url = EndPOINTS.adminExamHistory.url;
+      if (Object.keys(cleanParams).length > 0) {
+        const searchParams = new URLSearchParams();
+        Object.keys(cleanParams).forEach(key => {
+          searchParams.append(key, cleanParams[key]);
+        });
+        url += `?${searchParams.toString()}`;
+      }
+      
       // Use the apiRequest function with admin endpoint
       const data = await apiRequest(
         {
-          ...EndPOINTS.adminExamHistory,
-          params
+          url: url,
+          method: EndPOINTS.adminExamHistory.method
         },
         null,
         {
