@@ -435,16 +435,32 @@ const Dashboard = () => {
                     )}
                     
                     <div className="mt-4">
-                      <Link
-                        to={`/attend-exam/${exam._id || exam.examId}`}
-                        className={`px-3 py-1 rounded text-sm transition ${
-                          examStatus.status === 'not-attempted' 
-                            ? 'bg-blue-600 text-white hover:bg-blue-700'
-                            : 'bg-green-600 text-white hover:bg-green-700'
-                        }`}
-                      >
-                        {examStatus.status === 'not-attempted' ? 'Start Exam' : 'Take Exam Again'}
-                      </Link>
+                      {/* Only show exam button if exam is not passed and not completed with failed status */}
+                      {!isPassed && examStatus.status !== 'failed' && (
+                        <Link
+                          to={`/attend-exam/${exam._id || exam.examId}`}
+                          className={`px-3 py-1 rounded text-sm transition ${
+                            examStatus.status === 'not-attempted' 
+                              ? 'bg-blue-600 text-white hover:bg-blue-700'
+                              : 'bg-green-600 text-white hover:bg-green-700'
+                          }`}
+                        >
+                          {examStatus.status === 'not-attempted' ? 'Start Exam' : 'Take Exam Again'}
+                        </Link>
+                      )}
+                      
+                      {/* Show status message for passed or failed exams */}
+                      {isPassed && (
+                        <div className="text-green-300 text-sm font-medium">
+                          ✅ Exam completed successfully!
+                        </div>
+                      )}
+                      
+                      {examStatus.status === 'failed' && (
+                        <div className="text-red-300 text-sm font-medium">
+                          ❌ Exam attempts completed
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

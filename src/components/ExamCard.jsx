@@ -51,6 +51,8 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const [examPassed, setExamPassed] = useState(false);
   const [bestScore, setBestScore] = useState(null);
   const [bestPercentage, setBestPercentage] = useState(null);
+  const [examAttendanceCount, setExamAttendanceCount] = useState(null);
+  const [loadingAttendanceCount, setLoadingAttendanceCount] = useState(false);
 
   const user = JSON.parse(localStorage.getItem("user") || '{}');
   const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
@@ -323,7 +325,15 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
     try {
       console.log("Unpublishing exam with ID:", exam._id);
 
-      if (!window.confirm(`Are you sure you want to unpublish the exam "${exam.title}"? This will make it inaccessible to students.`)) {
+      // Enhanced confirmation message that clarifies unpublishing is possible even after attendance
+      const confirmMessage = `Are you sure you want to unpublish the exam "${exam.title}"?\n\n` +
+        `This action will:\n` +
+        `• Make the exam inaccessible to new students\n` +
+        `• Not affect students who have already attended the exam\n` +
+        `• Preserve all existing attendance records and results\n\n` +
+        `Do you want to proceed?`;
+
+      if (!window.confirm(confirmMessage)) {
         return;
       }
 
@@ -345,7 +355,7 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
 
       console.log("Unpublish exam response:", response);
 
-      alert('Exam unpublished successfully!');
+      alert('Exam unpublished successfully! Students who have already attended will retain their results, but new students cannot access this exam anymore.');
       
       // Reload the page to show updated status without deleting the exam
       window.location.reload();
@@ -407,6 +417,56 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const formatScore = (score, total) => {
     if (!total) return "0%";
     return `${Math.round((score / total) * 100)}%`;
+  };
+
+  // Function to fetch exam attendance count
+  const fetchExamAttendanceCount = async () => {
+    if (!exam._id || !isAdmin || loadingAttendanceCount) return;
+    
+    try {
+      setLoadingAttendanceCount(true);
+      const response = await apiRequest(
+        EndPOINTS.adminExamHistory,
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      if (response && response.history) {
+        // Count unique students who have attended this specific exam
+        const attendanceForThisExam = response.history.filter(record => 
+          record.examId === exam._id || record.examTitle === exam.title
+        );
+        
+        // Get unique students by email/userId
+        const uniqueStudents = new Set();
+        attendanceForThisExam.forEach(record => {
+          if (record.user && record.user.email) {
+            uniqueStudents.add(record.user.email);
+          }
+        });
+        
+        setExamAttendanceCount({
+          totalAttempts: attendanceForThisExam.length,
+          uniqueStudents: uniqueStudents.size
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching attendance count:', error);
+      // Don't show error to user as this is just for information
+    } finally {
+      setLoadingAttendanceCount(false);
+    }
+  };
+
+  // Fetch attendance count when admin hovers over unpublish button
+  const handleUnpublishButtonHover = () => {
+    if (isAdmin && isExamPublished(exam)) {
+      fetchExamAttendanceCount();
+    }
   };
 
   return (
@@ -495,7 +555,11 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
             size="small"
           />
           <Chip
-            label={`Passing: ${exam.passingScore ?? 0}%`}
+            label={`Passing: ${
+              exam.passingMarks && exam.totalMarks 
+                ? Math.round((exam.passingMarks / exam.totalMarks) * 100)
+                : exam.passingScore ?? 60
+            }%`}
             variant="outlined"
             size="small"
           />
@@ -538,6 +602,7 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
                   color="warning"
                   onClick={handleUnpublishExam}
                   startIcon={<VisibilityOff />}
+                  onMouseEnter={handleUnpublishButtonHover}
                 >
                   Unpublish
                 </Button>
