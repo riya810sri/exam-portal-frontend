@@ -175,7 +175,7 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
       setCurrentQuestion(response.data);
       setCurrentPage(pageNumber);
       
-      // Set selected answer if it exists
+      // Set selected answer if it exists //
       if (response.data.userAnswer) {
         setSelectedAnswer(response.data.userAnswer);
       } else {
