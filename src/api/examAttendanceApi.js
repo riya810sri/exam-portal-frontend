@@ -485,6 +485,42 @@ const examAttendanceApi = {
       }
       throw error;
     }
+  },
+
+  // Send security monitoring events to the server
+  sendSecurityEvent: async (examId, eventType, eventData) => {
+    try {
+      console.log(`Sending security event: ${eventType} for exam ${examId}`);
+      const sessionId = localStorage.getItem('sessionId');
+      
+      if (!sessionId) {
+        throw new Error('No authentication token found');
+      }
+      
+      const response = await apiRequest(
+        {
+          url: `${API_BASE_URL}/api/exam-attendance/${examId}/security-event`,
+          method: 'POST'
+        },
+        {
+          eventType,
+          eventData,
+          timestamp: new Date().toISOString()
+        },
+        {
+          headers: {
+            Authorization: sessionId,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      return response;
+    } catch (error) {
+      console.error('Error sending security event:', error);
+      // Non-critical error - just log it and continue
+      return { status: 'error', message: 'Failed to send security event' };
+    }
   }
 };
 

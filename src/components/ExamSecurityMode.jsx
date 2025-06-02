@@ -2,6 +2,8 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSnackbar } from 'notistack';
 import { Alert, Button, Box, Typography, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import { Fullscreen } from '@mui/icons-material';
+import { useParams } from 'react-router-dom';
+import examAttendanceApi from '../api/examAttendanceApi';
 
 /**
  * ExamSecurityMode component that handles security features during exam
@@ -20,6 +22,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
   const [isBlurred, setIsBlurred] = useState(false);
   const [blurIntensity, setBlurIntensity] = useState(10);
   const { enqueueSnackbar } = useSnackbar();
+  const { examId } = useParams();
   
   // Track if exam has been submitted to prevent multiple notifications
   const [isExamSubmitted, setIsExamSubmitted] = useState(examSubmitted || false);
@@ -157,6 +160,9 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
   const applyBlankScreen = useCallback((duration = 2000, reason = 'screenshot') => {
     console.log(`[ExamSecurityMode] Applying blank screen protection for reason: ${reason}`);
     
+    // Send security event to server
+    sendSecurityEvent('SCREENSHOT_ATTEMPT', { reason, timestamp: new Date().toISOString() });
+    
     // Create or get the blank screen overlay
     let blankOverlay = document.getElementById('exam-blank-screen-overlay');
     if (!blankOverlay) {
@@ -219,11 +225,19 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       },
       autoHideDuration: 3000
     });
-  }, [enqueueSnackbar]);
+  }, [enqueueSnackbar, sendSecurityEvent]);
 
   // Enhanced blur effect function (kept for other security purposes)
   const applyBlurEffect = useCallback((intensity = 100, reason = 'security') => {
     console.log(`[ExamSecurityMode] Applying blur effect with intensity ${intensity} for reason: ${reason}`);
+    
+    // Send security event to server
+    sendSecurityEvent('SECURITY_VIOLATION', { 
+      reason, 
+      intensity, 
+      timestamp: new Date().toISOString() 
+    });
+    
     setIsBlurred(true);
     setBlurIntensity(intensity);
     
@@ -248,7 +262,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       },
       autoHideDuration: 3000
     });
-  }, [enqueueSnackbar]);
+  }, [enqueueSnackbar, sendSecurityEvent]);
 
   // Remove blur effect function
   const removeBlurEffect = useCallback((reason = 'security') => {
@@ -918,66 +932,73 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
 
   // Handle full-screen change event
   const handleFullScreenChange = useCallback(() => {
-    // Update current full-screen state
     const isCurrentlyFullScreen = checkFullScreenState();
-    
     console.log('[ExamSecurityMode] Full-screen state changed:', isCurrentlyFullScreen ? 'entered' : 'exited');
-
-    // Check various flags to determine if this is an intentional exit
-    const isAutoExitFromSubmission = window.autoExitFullScreenTriggered === true;
-    const isExamSubmittedGlobally = window.examSubmittedFlag === true;
-    const wasEscapePressed = window.lastKeyPressed === 'Escape';
     
-    console.log('[ExamSecurityMode] Exit flags:', {
-      isAutoExit: isAutoExitFromSubmission,
-      isSubmitted: isExamSubmittedGlobally || isExamSubmitted,
-      wasEscapePressed
-    });
-    
-    // Only process further if we've exited fullscreen and need to take action
-    if (isActive && !isAdmin && !isCurrentlyFullScreen) {
-      // Don't re-enter if exam is submitted or it's an intentional exit
-      if (isAutoExitFromSubmission || isExamSubmittedGlobally || isExamSubmitted) {
-        console.log('[ExamSecurityMode] Allowing fullscreen exit due to submission');
+    // If exiting fullscreen and security is active, handle it
+    if (!isCurrentlyFullScreen && isActive && !isAdmin && !isExamSubmitted) {
+      // If auto-exit flag is set, this is an intentional exit (e.g. for answer submission)
+      if (window.autoExitFullScreenTriggered) {
+        console.log('[ExamSecurityMode] Auto-exit detected, allowing fullscreen exit');
         window.autoExitFullScreenTriggered = false;
         return;
       }
       
-      if (!wasEscapePressed && !isExamSubmitted && !fullScreenError) {
-        // Re-enter full-screen if accidentally exited and not via Escape key
-        console.log('[ExamSecurityMode] Auto re-entering full-screen mode');
-        // Apply blur effect while re-entering fullscreen
-        applyBlurEffect(20, 'fullscreen-exit');
-        
-        // Show dialog instead of auto re-entering, which may fail
-        setShowFullscreenDialog(true);
-        
-        enqueueSnackbar('Please remain in full-screen mode during the exam', { 
-          variant: 'warning',
-          anchorOrigin: {
-            vertical: 'top',
-            horizontal: 'center',
+      // If exam is submitted, allow exit
+      if (window.examSubmittedFlag) {
+        console.log('[ExamSecurityMode] Allowing fullscreen exit due to submission');
+        return;
+      }
+      
+      // Otherwise, this is an unauthorized exit
+      console.log('[ExamSecurityMode] Unauthorized fullscreen exit detected');
+      
+      // Send security event to server
+      sendSecurityEvent('FULLSCREEN_EXIT', {
+        timestamp: new Date().toISOString(),
+        automatic: false
+      });
+      
+      // Apply blur effect
+      applyBlurEffect(20, 'fullscreen-exit');
+      
+      // Show warning
+      enqueueSnackbar('⚠️ Full-screen mode exited! Please return to full-screen mode to continue the exam.', {
+        variant: 'warning',
+        anchorOrigin: {
+          vertical: 'top',
+          horizontal: 'center',
+        },
+        autoHideDuration: 5000
+      });
+      
+      // Attempt to re-enter full-screen after a short delay
+      setTimeout(() => {
+        if (isActive && !isAdmin && !isExamSubmitted && !checkFullScreenState()) {
+          // Try to re-enter full-screen
+          const element = document.documentElement;
+          if (element.requestFullscreen) {
+            element.requestFullscreen().catch(err => console.error('Error re-entering fullscreen:', err));
+          } else if (element.mozRequestFullScreen) {
+            element.mozRequestFullScreen();
+          } else if (element.webkitRequestFullscreen) {
+            element.webkitRequestFullscreen();
+          } else if (element.msRequestFullscreen) {
+            element.msRequestFullscreen();
           }
-        });
-        
-        // Remove blur after showing dialog
-        setTimeout(() => removeBlurEffect('fullscreen-exit'), 2000);
-      } else if (wasEscapePressed && !isExamSubmitted) {
-        // Clear the last key pressed
-        window.lastKeyPressed = null;
-        
-        // If user manually exited via Escape and exam isn't already submitted
-        console.log('[ExamSecurityMode] Escape key exit detected - notifying parent');
-        setIsExamSubmitted(true);
-        window.examSubmittedFlag = true;
-        
-        // Call the onExit callback to notify parent component
-        if (typeof onExit === 'function') {
-          onExit();
         }
+        
+        // Remove blur effect after a delay
+        setTimeout(() => removeBlurEffect('fullscreen-exit'), 2000);
+      }, 3000);
+      
+      // If onExit callback is provided, call it (this will trigger exam submission)
+      if (fullScreenError && typeof onExit === 'function') {
+        console.log('[ExamSecurityMode] Calling onExit due to fullscreen error');
+        onExit();
       }
     }
-  }, [isActive, isAdmin, isExamSubmitted, checkFullScreenState, enqueueSnackbar, onExit, fullScreenError]);
+  }, [isActive, isAdmin, isExamSubmitted, checkFullScreenState, enqueueSnackbar, onExit, fullScreenError, applyBlurEffect, removeBlurEffect, sendSecurityEvent]);
 
   // Set up event listeners when component mounts or security mode activates
   useEffect(() => {
@@ -1018,20 +1039,31 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     
     // DevTools detection handler
     const handleDevToolsDetection = () => {
-      console.log('[ExamSecurityMode] DevTools potentially opened - applying blur effect');
+      if (!isActive || isAdmin || isExamSubmitted) return;
+      
+      console.log('[ExamSecurityMode] DevTools detected!');
+      
+      // Send security event to server
+      sendSecurityEvent('DEVTOOLS_DETECTED', {
+        timestamp: new Date().toISOString(),
+        userAgent: navigator.userAgent
+      });
+      
+      // Apply blur for security
       applyBlurEffect(20, 'devtools');
       
-      enqueueSnackbar('Developer tools access is blocked during the exam', {
+      // Show warning
+      enqueueSnackbar('⚠️ Developer Tools detected! This activity will be reported.', {
         variant: 'error',
         anchorOrigin: {
           vertical: 'top',
           horizontal: 'center',
         },
-        autoHideDuration: 4000
+        autoHideDuration: 8000
       });
       
-      // Remove blur after 4 seconds
-      setTimeout(() => removeBlurEffect('devtools'), 4000);
+      // Remove blur after a delay
+      setTimeout(() => removeBlurEffect('devtools'), 5000);
     };
     
     // Enhanced DevTools detection using window resize
@@ -1386,6 +1418,20 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       document.removeEventListener('examSubmitted', handleExamSubmittedEvent);
     };
   }, [checkFullScreenState, exitFullScreen]);
+
+  // Function to send security events to the server
+  const sendSecurityEvent = useCallback((eventType, eventData) => {
+    if (!isActive || isAdmin || isExamSubmitted || !examId) return;
+    
+    console.log(`[ExamSecurityMode] Sending security event: ${eventType}`);
+    examAttendanceApi.sendSecurityEvent(examId, eventType, eventData)
+      .then(response => {
+        console.log('[ExamSecurityMode] Security event sent:', response);
+      })
+      .catch(error => {
+        console.error('[ExamSecurityMode] Failed to send security event:', error);
+      });
+  }, [isActive, isAdmin, isExamSubmitted, examId]);
 
   return (
     <div className="exam-security-mode" style={{ height: '100%', position: 'relative' }}>
