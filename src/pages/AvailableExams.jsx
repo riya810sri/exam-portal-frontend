@@ -30,12 +30,23 @@ import {
   CheckCircle,
   Upcoming,
   PendingActions,
-  ArrowBack
+  ArrowBack,
+  Check,
+  Assignment,
+  Assessment,
+  Warning,
+  PlayArrow,
+  InfoOutlined,
+  Refresh
 } from '@mui/icons-material';
 import ExamCard from '../components/ExamCard';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
+import { useSnackbar } from 'notistack';
+import { LinearProgress } from '@mui/material';
+import examApi from '../api/examApi';
+import examAttendanceApi from '../api/examAttendanceApi';
 
 const AvailableExams = () => {
   const navigate = useNavigate();
@@ -54,7 +65,13 @@ const AvailableExams = () => {
     upcoming: 0,
     approved: 0
   });
-
+  const { enqueueSnackbar } = useSnackbar();
+  const location = useLocation();
+  
+  // Get location state for exam completion
+  const [fromExamCompletion, setFromExamCompletion] = useState(false);
+  const [completedExamId, setCompletedExamId] = useState(null);
+  
   // Force fresh user data from localStorage on each render
   const userData = localStorage.getItem('user');
   const user = userData ? JSON.parse(userData) : null;
@@ -82,69 +99,57 @@ const AvailableExams = () => {
         // Create an array to store all exams
         let allExams = [];
         
-        // Fetch regular exams first
-        try {
-          const response = await apiRequest(EndPOINTS.examFetch, null, {
-            headers: {
-              Authorization: sessionId
-            }
-          });
-          
-          console.log('AvailableExams - Regular exams API response:', response);
-          
-          if (Array.isArray(response)) {
-            allExams = response;
-          } else if (response && response.exams && Array.isArray(response.exams)) {
-            allExams = response.exams;
-          }
-          
-          console.log(`AvailableExams - Loaded ${allExams.length} regular exams`);
-        } catch (error) {
-          console.error('Error fetching regular exams:', error);
+        // Check if coming from exam results page with completion data
+        if (location.state?.fromExamCompletion) {
+          setFromExamCompletion(true);
+          setCompletedExamId(location.state.completedExamId);
+          console.log("Returning from completed exam:", location.state);
         }
         
-        // ALWAYS fetch approved exams (regardless of user role)
+        // Fetch exams using the examApi
         try {
-          const approvedResponse = await apiRequest(EndPOINTS.approvedExams, null, {
-            headers: {
-              Authorization: sessionId
-            }
-          });
+          const response = await examApi.getAvailableExams();
           
-          console.log('AvailableExams - Approved exams API response:', approvedResponse);
+          console.log('AvailableExams - API response:', response);
           
-          let approvedExams = [];
-          
-          if (Array.isArray(approvedResponse)) {
-            approvedExams = approvedResponse;
-          } else if (approvedResponse && approvedResponse.exams && Array.isArray(approvedResponse.exams)) {
-            approvedExams = approvedResponse.exams;
+          if (response && response.data && response.data.exams) {
+            allExams = response.data.exams;
           }
           
-          console.log(`AvailableExams - Loaded ${approvedExams.length} approved exams`);
+          console.log(`AvailableExams - Loaded ${allExams.length} exams`);
           
-          // Debug each approved exam to verify its structure
-          approvedExams.forEach((exam, index) => {
-            console.log(`Approved exam ${index}:`, {
-              id: exam._id,
-              title: exam.title,
-              status: exam.status,
-              isPublished: exam.isPublished
-            });
-          });
-          
-          // Merge approved exams with regular exams (avoid duplicates)
-          if (approvedExams.length > 0) {
-            const existingIds = new Set(allExams.map(exam => exam._id));
-            const newApprovedExams = approvedExams.filter(exam => !existingIds.has(exam._id));
-            
-            if (newApprovedExams.length > 0) {
-              console.log(`AvailableExams - Adding ${newApprovedExams.length} new approved exams to the list`);
-              allExams = [...allExams, ...newApprovedExams];
+          // If we have a completedExamId (from state or event), update its status
+          if (completedExamId) {
+            try {
+              // Get the specific exam status
+              const examStatusResponse = await examAttendanceApi.getExamStatus(completedExamId);
+              if (examStatusResponse && examStatusResponse.data) {
+                // Find and update the exam in our array
+                allExams = allExams.map(exam => {
+                  if (exam._id === completedExamId) {
+                    return {
+                      ...exam,
+                      userStatus: {
+                        ...exam.userStatus,
+                        ...examStatusResponse.data.userStatus,
+                        // Force the attemptCount to at least 1 if we've completed the exam
+                        attemptCount: Math.max(1, examStatusResponse.data.userStatus?.attemptCount || 0),
+                        completed: true,
+                        inProgress: false
+                      }
+                    };
+                  }
+                  return exam;
+                });
+              }
+            } catch (statusError) {
+              console.error('Error fetching specific exam status:', statusError);
             }
           }
         } catch (error) {
-          console.error('Error fetching approved exams:', error);
+          console.error('Error fetching exams:', error);
+          setError('Failed to load exams. Please try again later.');
+          return;
         }
         
         // Debug log the status breakdown
@@ -196,12 +201,46 @@ const AvailableExams = () => {
         }
       } finally {
         setLoading(false);
+        // Reset completion flags after fetch
+        setFromExamCompletion(false);
       }
     };
 
     fetchExams();
     
-  }, [navigate]);
+    // Listen for exam submission events
+    const handleExamSubmitted = (event) => {
+      console.log("Exam submitted event detected:", event.detail);
+      // Set the completedExamId and force a re-fetch
+      if (event.detail && event.detail.submitted) {
+        // If we have the examId in the event, use it
+        if (event.detail.examId) {
+          setCompletedExamId(event.detail.examId);
+          setFromExamCompletion(true);
+          // Save last completed exam ID to localStorage for persistence
+          localStorage.setItem('lastCompletedExamId', event.detail.examId);
+          // Trigger a re-fetch
+          enqueueSnackbar('Updating exam status...', { variant: 'info' });
+          fetchExams();
+        }
+      }
+    };
+    
+    // Add event listener for exam submission
+    document.addEventListener('examSubmitted', handleExamSubmitted);
+    
+    // Also check localStorage for a recently completed exam
+    const recentlyCompletedId = localStorage.getItem('lastCompletedExamId');
+    if (recentlyCompletedId && !completedExamId) {
+      setCompletedExamId(recentlyCompletedId);
+      setFromExamCompletion(true);
+    }
+    
+    // Cleanup
+    return () => {
+      document.removeEventListener('examSubmitted', handleExamSubmitted);
+    };
+  }, [navigate, completedExamId, location.state]);
 
   const handleTabChange = (event, newValue) => {
     setTabValue(newValue);
@@ -218,19 +257,8 @@ const AvailableExams = () => {
     
     try {
       setLoading(true);
-      const sessionId = localStorage.getItem("sessionId");
       
-      if (!sessionId) {
-        setError('Authentication required. Please log in again.');
-        navigate('/login');
-        return;
-      }
-      
-      await apiRequest(EndPOINTS.deleteExam(examId), null, {
-        headers: {
-          Authorization: sessionId
-        }
-      });
+      await examApi.deleteExam(examId);
       
       setExams(exams.filter(exam => exam._id !== examId));
       
@@ -253,10 +281,10 @@ const AvailableExams = () => {
       
       setStatsData(stats);
       
-      alert('Exam deleted successfully');
+      enqueueSnackbar('Exam deleted successfully', { variant: 'success' });
     } catch (error) {
       console.error('Error deleting exam:', error);
-      setError('Failed to delete exam. Please try again later.');
+      enqueueSnackbar('Failed to delete exam. Please try again later.', { variant: 'error' });
     } finally {
       setLoading(false);
     }
@@ -371,225 +399,251 @@ const AvailableExams = () => {
     { title: 'Approved', count: statsData.approved, icon: <CheckCircle fontSize="large" color="primary" /> }
   ];
 
-  return (
-    <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
-      {/* Header Section */}
-      <Box sx={{ 
-        mb: 4, 
-        display: 'flex', 
-        flexDirection: isMobile ? 'column' : 'row',
-        justifyContent: 'space-between', 
-        alignItems: isMobile ? 'flex-start' : 'center',
-        gap: 2
-      }}>
-        <Box>
-          <Typography variant="h4" fontWeight="bold" color="primary.main">
-            Available Exams
-          </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mt: 0.5 }}>
-            Browse and start your examinations
-          </Typography>
-        </Box>
-        
-        <Button 
-          variant="outlined" 
-          color="primary" 
-          onClick={() => navigate('/exam-dashboard')}
-          startIcon={<ArrowBack />}
-          sx={{ alignSelf: isMobile ? 'flex-start' : 'center' }}
-        >
-          Back to Exam Dashboard
-        </Button>
-      </Box>
+  const handleRefresh = () => {
+    enqueueSnackbar('Refreshing exam data...', { variant: 'info' });
+    // Try to find a recently completed exam from localStorage
+    const recentlyCompletedId = localStorage.getItem('lastCompletedExamId');
+    if (recentlyCompletedId) {
+      setCompletedExamId(recentlyCompletedId);
+      setFromExamCompletion(true);
+    }
+  };
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 3 }}>
+  if (loading) {
+    return (
+      <Container maxWidth="lg" sx={{ mt: 8, textAlign: 'center' }}>
+        <CircularProgress size={60} thickness={4} />
+        <Typography variant="h6" sx={{ mt: 2 }}>
+          Loading available exams...
+        </Typography>
+      </Container>
+    );
+  }
+  
+  if (error) {
+    return (
+      <Container maxWidth="lg" sx={{ mt: 8 }}>
+        <Alert severity="error" sx={{ mb: 4 }}>
           {error}
         </Alert>
-      )}
-
-      {/* Stats Cards */}
-      <Grid container spacing={2} sx={{ mb: 4 }}>
-        {statsCards.map((stat, index) => (
-          <Grid item xs={6} md={3} key={index}>
-            <Fade in={!loading} timeout={500 + (index * 100)}>
-              <Paper elevation={2} sx={{ 
-                p: 2, 
-                height: '100%', 
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                textAlign: 'center',
-                borderRadius: 2,
-                transition: 'transform 0.2s, box-shadow 0.2s',
-                '&:hover': {
-                  transform: 'translateY(-4px)',
-                  boxShadow: 4
-                }
-              }}>
-                <Box sx={{ mb: 1 }}>{stat.icon}</Box>
-                <Typography variant="h5" fontWeight="bold">{stat.count}</Typography>
-                <Typography variant="body2" color="text.secondary">{stat.title}</Typography>
-              </Paper>
-            </Fade>
-          </Grid>
-        ))}
-      </Grid>
-
-      {/* Search Bar and Filter */}
-      <Paper elevation={1} sx={{ mb: 3, p: 2, borderRadius: 2 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <FilterAlt color="primary" />
-          <Typography variant="body1" fontWeight="medium">Filter Exams</Typography>
-        </Box>
-        
-        <Divider sx={{ my: 1.5 }} />
-        
-        <Box sx={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 2 }}>
-          <TextField
-            fullWidth
-            variant="outlined"
-            size="small"
-            placeholder="Search exams by title or description..."
-            value={searchTerm}
-            onChange={handleSearchChange}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search />
-                </InputAdornment>
-              ),
-            }}
-          />
-          
-          <Box sx={{ 
-            display: 'flex', 
-            flexDirection: 'column',
-            gap: 2,
-            minWidth: isMobile ? 'auto' : '300px',
-            overflowX: 'auto',
-            pb: 0.5
-          }}>
-            <Tabs 
-              value={tabValue} 
-              onChange={handleTabChange}
-              variant="scrollable"
-              scrollButtons="auto"
-              allowScrollButtonsMobile
-              sx={{
-                minHeight: 'unset',
-                '& .MuiTab-root': {
-                  minHeight: 'unset',
-                  py: 1
-                }
-              }}
-            >
-              <Tab label="All Statuses" />
-              <Tab label="Active" />
-              <Tab label="Completed" />
-              <Tab label="Upcoming" />
-              <Tab label="Approved" />
-            </Tabs>
-            
-            {isAdmin && (
-              <>
-                <Tabs 
-                  value={showPublishStatus} 
-                  onChange={(e, newValue) => {
-                    setShowPublishStatus(newValue);
-                  }}
-                  variant="scrollable"
-                  scrollButtons="auto"
-                  allowScrollButtonsMobile
-                  sx={{
-                    minHeight: 'unset',
-                    '& .MuiTab-root': {
-                      minHeight: 'unset',
-                      py: 1
-                    }
-                  }}
-                >
-                  <Tab label="All Exams" />
-                  <Tab label="Published Only" />
-                  <Tab label="Unpublished Only" />
-                </Tabs>
-              </>
-            )}
-          </Box>
-        </Box>
-      </Paper>
-
-      {/* Exams Grid */}
-      {loading ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', py: 8 }}>
-          <CircularProgress size={60} thickness={4} />
-          <Typography variant="h6" sx={{ mt: 2, fontWeight: 'medium' }}>Loading exams...</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            Please wait while we fetch available exams
+        <Button 
+          variant="contained" 
+          color="primary" 
+          onClick={() => {
+            fetchExams();
+            enqueueSnackbar('Retrying to load available exams', { variant: 'info' });
+          }}
+          startIcon={<Refresh />}
+        >
+          Try Again
+        </Button>
+      </Container>
+    );
+  }
+  
+  if (exams.length === 0) {
+    return (
+      <Container maxWidth="lg" sx={{ mt: 8 }}>
+        <Paper elevation={2} sx={{ p: 4, textAlign: 'center' }}>
+          <InfoOutlined sx={{ fontSize: 60, color: '#9e9e9e', mb: 2 }} />
+          <Typography variant="h5" gutterBottom>
+            No Exams Available
           </Typography>
+          <Typography variant="body1" color="textSecondary" paragraph>
+            There are currently no exams available for you to take.
+          </Typography>
+          <Typography variant="body2" color="textSecondary">
+            Please check back later or contact your administrator if you believe this is an error.
+          </Typography>
+        </Paper>
+      </Container>
+    );
+  }
+
+  return (
+    <Container maxWidth="lg" sx={{ mt: 4, mb: 8 }}>
+      <Box sx={{ mb: 6 }}>
+        <Typography variant="h4" component="h1" gutterBottom color="primary">
+          Available Exams
+        </Typography>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+          <Typography variant="body1" color="textSecondary">
+            Browse and attempt the exams available to you. Keep track of your attempts and scores.
+          </Typography>
+          <Button 
+            variant="outlined" 
+            startIcon={<Refresh />}
+            onClick={handleRefresh}
+          >
+            Refresh
+          </Button>
         </Box>
-      ) : filteredExams.length > 0 ? (
-        <Grid container spacing={3}>
-          {filteredExams.map((exam, index) => (
-            <Grid item xs={12} sm={6} lg={4} key={exam._id}>
-              <Fade in={true} timeout={300 + (index * 100)}>
-                <div>
-                  <ExamCard
-                    exam={exam}
-                    handleDelete={isAdmin ? handleDeleteExam : undefined}
-                    showDeleteButton={isAdmin}
-                    onEdit={() => handleEditExam(exam._id)} // Pass the exam ID to the edit handler
-                  />
-                </div>
-              </Fade>
+      </Box>
+      
+      <Grid container spacing={4}>
+        {exams.map((exam) => {
+          // Calculate if the user has passed the exam
+          const bestPercentage = exam.userStatus?.bestPercentage || 0;
+          const hasPassed = bestPercentage >= (exam.passingScore || 60);
+          const isInProgress = exam.userStatus?.inProgress || false;
+          const attemptCount = exam.userStatus?.attemptCount || 0;
+          const maxAttempts = exam.maxAttempts || 3;
+          const remainingAttempts = maxAttempts - attemptCount;
+          const canAttempt = exam.userStatus?.canAttempt !== false && remainingAttempts > 0;
+          
+          return (
+            <Grid item xs={12} md={6} key={exam._id}>
+              <Card 
+                elevation={3} 
+                sx={{ 
+                  height: '100%', 
+                  display: 'flex', 
+                  flexDirection: 'column',
+                  transition: 'transform 0.2s, box-shadow 0.2s',
+                  '&:hover': {
+                    transform: 'translateY(-5px)',
+                    boxShadow: '0 10px 20px rgba(0,0,0,0.1)'
+                  }
+                }}
+              >
+                <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
+                    <Typography variant="h5" component="h2" gutterBottom>
+                      {exam.title}
+                    </Typography>
+                    
+                    {hasPassed && (
+                      <Chip 
+                        icon={<Check />} 
+                        label="Passed" 
+                        color="success" 
+                        size="small"
+                      />
+                    )}
+                    
+                    {isInProgress && (
+                      <Chip 
+                        label="In Progress" 
+                        color="warning" 
+                        size="small"
+                      />
+                    )}
+                  </Box>
+                  
+                  <Typography variant="body2" color="textSecondary" paragraph sx={{ mb: 3 }}>
+                    {exam.description}
+                  </Typography>
+                  
+                  <Divider sx={{ my: 2 }} />
+                  
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 3 }}>
+                    <Chip 
+                      icon={<AccessTime />}
+                      label={`${exam.duration} minutes`}
+                      variant="outlined"
+                      size="small"
+                    />
+                    <Chip 
+                      icon={<Assignment />}
+                      label={`${exam.totalQuestions} Questions`}
+                      variant="outlined"
+                      size="small"
+                    />
+                    <Chip 
+                      icon={<Assessment />}
+                      label={`Pass: ${exam.passingScore || 60}%`}
+                      variant="outlined"
+                      size="small"
+                    />
+                  </Box>
+                  
+                  {attemptCount > 0 && (
+                    <Box sx={{ mb: 3 }}>
+                      <Typography variant="body2" gutterBottom>
+                        Attempts: {attemptCount}/{maxAttempts}
+                      </Typography>
+                      <LinearProgress 
+                        variant="determinate" 
+                        value={(attemptCount / maxAttempts) * 100}
+                        sx={{ 
+                          height: 8, 
+                          borderRadius: 4,
+                          bgcolor: '#e0e0e0',
+                          '& .MuiLinearProgress-bar': {
+                            bgcolor: remainingAttempts > 0 ? '#2196f3' : '#f44336'
+                          }
+                        }}
+                      />
+                      
+                      {bestPercentage > 0 && (
+                        <Box sx={{ mt: 2, display: 'flex', alignItems: 'center' }}>
+                          <Typography variant="body2" sx={{ mr: 1 }}>
+                            Best Score:
+                          </Typography>
+                          <Chip 
+                            label={`${bestPercentage}%`}
+                            color={hasPassed ? "success" : "default"}
+                            size="small"
+                          />
+                        </Box>
+                      )}
+                    </Box>
+                  )}
+                  
+                  <Box sx={{ mt: 'auto' }}>
+                    {isInProgress ? (
+                      <Button
+                        component={Link}
+                        to={`/exams/attend/${exam._id}`}
+                        variant="contained"
+                        color="warning"
+                        fullWidth
+                        startIcon={<Refresh />}
+                      >
+                        Continue Exam
+                      </Button>
+                    ) : canAttempt ? (
+                      <Button
+                        component={Link}
+                        to={`/exams/attend/${exam._id}${attemptCount > 0 ? '?newAttempt=true' : ''}`}
+                        variant="contained"
+                        color="primary"
+                        fullWidth
+                        startIcon={<PlayArrow />}
+                      >
+                        {attemptCount > 0 ? `Attempt Again (${remainingAttempts} left)` : 'Start Exam'}
+                      </Button>
+                    ) : (
+                      <Button
+                        disabled
+                        variant="outlined"
+                        fullWidth
+                        color="error"
+                        startIcon={<Warning />}
+                      >
+                        {hasPassed ? 'Exam Passed ✓' : `No Attempts Remaining`}
+                      </Button>
+                    )}
+                    
+                    {attemptCount > 0 && (
+                      <Button
+                        component={Link}
+                        to={`/exam-results/${exam._id}`}
+                        variant="text"
+                        color="primary"
+                        fullWidth
+                        sx={{ mt: 1 }}
+                      >
+                        View Past Results
+                      </Button>
+                    )}
+                  </Box>
+                </CardContent>
+              </Card>
             </Grid>
-          ))}
-        </Grid>
-      ) : (
-        <Box sx={{ 
-          textAlign: 'center', 
-          py: 8,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}>
-          <Box sx={{ 
-            width: 120, 
-            height: 120, 
-            borderRadius: '50%', 
-            bgcolor: 'background.paper',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            mb: 3,
-            boxShadow: 1
-          }}>
-            <School fontSize="large" color="primary" sx={{ fontSize: 60, opacity: 0.7 }} />
-          </Box>
-          
-          <Typography variant="h5" gutterBottom fontWeight="medium">
-            No exams found
-          </Typography>
-          
-          <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 450, mx: 'auto', mb: 3 }}>
-            {searchTerm ? 
-              `We couldn't find any exams matching "${searchTerm}"` : 
-              "There are no exams available in this category at the moment"}
-          </Typography>
-          
-          {searchTerm && (
-            <Button 
-              variant="outlined" 
-              onClick={() => setSearchTerm('')}
-              startIcon={<FilterAlt />}
-            >
-              Clear Filters
-            </Button>
-          )}
-        </Box>
-      )}
+          );
+        })}
+      </Grid>
     </Container>
   );
 };

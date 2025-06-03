@@ -14,7 +14,8 @@ import {
   Select,
   MenuItem,
   FormHelperText,
-  Alert
+  Alert,
+  InputAdornment
 } from '@mui/material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
@@ -32,7 +33,9 @@ const CreateExam = () => {
     passingMarks: 0,
     maxAttempts: 1, // Default to 1 attempt
     instructions: 'Read each question carefully before answering',
-    createdBy: ''
+    createdBy: '',
+    status: 'DRAFT',
+    passingScore: 60
   });
 
   useEffect(() => {
@@ -198,15 +201,33 @@ const CreateExam = () => {
             <Grid item xs={12} sm={6}>
               <TextField
                 name="maxAttempts"
-                label="Maximum Attempts Allowed"
+                label="Maximum Attempts"
                 type="number"
                 value={examData.maxAttempts}
                 onChange={handleChange}
                 fullWidth
                 required
                 variant="outlined"
-                inputProps={{ min: 1 }}
-                helperText="Number of attempts allowed per student"
+                inputProps={{ min: 1, max: 10 }}
+                helperText="Number of attempts allowed per student (1-10)"
+              />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <TextField
+                fullWidth
+                id="passingScore"
+                name="passingScore"
+                label="Passing Score (%)"
+                type="number"
+                value={examData.passingScore}
+                onChange={handleChange}
+                InputProps={{
+                  inputProps: { min: 1, max: 100 },
+                  endAdornment: <InputAdornment position="end">%</InputAdornment>
+                }}
+                helperText="Minimum percentage required to pass (1-100)"
+                required
               />
             </Grid>
 

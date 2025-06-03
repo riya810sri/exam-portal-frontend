@@ -16,7 +16,10 @@ import {
   CircularProgress,
   Alert,
   Tabs,
-  Tab
+  Tab,
+  Grid,
+  Card,
+  CardContent
 } from '@mui/material';
 import {
   CheckCircle,
@@ -25,10 +28,12 @@ import {
   CalendarToday,
   AccessTime,
   Score,
-  Refresh
+  Refresh,
+  EmojiEvents
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
+import examAttendanceApi from '../api/examAttendanceApi';
 
 const ExamResults = () => {
   const { examId } = useParams();
@@ -61,33 +66,28 @@ const ExamResults = () => {
         return;
       }
 
-      const resultEndpoint = isNewAttempt
-        ? {
-            ...EndPOINTS.examResult(examId),
-            url: `${EndPOINTS.examResult(examId).url}?newAttempt=true`
-          }
-        : EndPOINTS.examResult(examId);
-
       try {
-        const response = await apiRequest(resultEndpoint, null, {
-          headers: { Authorization: sessionId }
-        });
+        // Use our API module to fetch results
+        const response = await examAttendanceApi.getExamResult(examId);
 
         console.log('Response from backend:', response);
 
-        if (response) {
-          setResult(response);
+        if (response && response.data) {
+          setResult(response.data);
 
           try {
-            const attemptsResponse = await apiRequest(EndPOINTS.examAttempts(examId), null, {
-              headers: { Authorization: sessionId }
-            });
+            // Use our API module to fetch attempts
+            const attemptsResponse = await examAttendanceApi.getExamAttempts(examId);
 
-            if (attemptsResponse && attemptsResponse.attempts && Array.isArray(attemptsResponse.attempts)) {
-              setAttempts(attemptsResponse.attempts);
+            if (attemptsResponse && attemptsResponse.data && 
+                attemptsResponse.data.attempts && 
+                Array.isArray(attemptsResponse.data.attempts)) {
+              setAttempts(attemptsResponse.data.attempts);
 
-              if (isNewAttempt && attemptsResponse.attempts.length > 1) {
-                const maxAttemptNumber = Math.max(...attemptsResponse.attempts.map(a => a.attemptNumber || 0));
+              if (isNewAttempt && attemptsResponse.data.attempts.length > 1) {
+                const maxAttemptNumber = Math.max(
+                  ...attemptsResponse.data.attempts.map(a => a.attemptNumber || 0)
+                );
                 setCurrentAttempt(maxAttemptNumber - 1);
               }
             }
@@ -98,20 +98,8 @@ const ExamResults = () => {
           throw new Error('No results found');
         }
       } catch (apiError) {
-        console.error('API request failed, trying direct fetch:', apiError);
-
-        const directResponse = await apiRequest(resultEndpoint, null, {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: sessionId
-          }
-        });
-
-        if (directResponse) {
-          setResult(directResponse);
-        } else {
-          throw new Error('Failed to fetch results');
-        }
+        console.error('Error fetching results:', apiError);
+        setError('Failed to fetch results: ' + (apiError.message || 'Unknown error'));
       }
     } catch (err) {
       console.error('Error fetching results:', err);
@@ -129,6 +117,35 @@ const ExamResults = () => {
     console.log('ExamResults component mounted with examId:', examId, isNewAttempt ? '(New Attempt)' : '');
     fetchResults();
   }, [examId, isNewAttempt]);
+
+  useEffect(() => {
+    // Check if document is in fullscreen mode
+    if (document.fullscreenElement || 
+        document.webkitFullscreenElement || 
+        document.mozFullScreenElement || 
+        document.msFullscreenElement) {
+      
+      console.log('Exiting fullscreen mode in results page');
+      
+      // Exit fullscreen
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(err => 
+          console.warn('Error exiting fullscreen:', err)
+        );
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      } else if (document.mozCancelFullScreen) {
+        document.mozCancelFullScreen();
+      } else if (document.msExitFullscreen) {
+        document.msExitFullscreen();
+      }
+      
+      // Dispatch exam submitted event to notify security components
+      document.dispatchEvent(new CustomEvent('examSubmitted', { 
+        detail: { submitted: true }
+      }));
+    }
+  }, []);
 
   const formatDate = (dateString) => {
     const options = {
@@ -184,174 +201,174 @@ const ExamResults = () => {
       const percentage = result.percentage || 
         ((result.score / result.totalQuestions) * 100).toFixed(2);
 
+      const attemptNumber = result.attemptCount || 1;
+      const remainingAttempts = (result.maxAttempts || 3) - attemptNumber;
+
       return (
-        <Container maxWidth="md" sx={{ mt: 4, mb: 4 }}>
-          <Button
-            variant="outlined"
-            startIcon={<ArrowBack />}
-            onClick={() => navigate('/dashboard')}
-            sx={{ mb: 3 }}
-          >
-            Back to Dashboard
-          </Button>
+        <Container maxWidth="md" sx={{ mt: 4, mb: 8 }}>
+          <Paper elevation={3} sx={{ p: 4, borderRadius: 2 }}>
+            {/* Result Header */}
+            <Box sx={{ textAlign: 'center', mb: 4 }}>
+              {isPassed ? (
+                <CheckCircle color="success" sx={{ fontSize: 80, mb: 2 }} />
+              ) : (
+                <Cancel color="error" sx={{ fontSize: 80, mb: 2 }} />
+              )}
+              
+              <Typography variant="h4" gutterBottom color={isPassed ? "success.main" : "error.main"}>
+                {isPassed ? 'Exam Passed!' : 'Exam Not Passed'}
+              </Typography>
+              
+              <Typography variant="h5" gutterBottom>
+                {result.examTitle}
+              </Typography>
+            </Box>
 
-          <Paper elevation={3} sx={{ p: 3 }}>
-            <Typography variant="h4" gutterBottom>
-              {result.examTitle || 'Exam Results'}
-            </Typography>
-
-            {attempts.length > 1 && (
-              <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-                <Tabs
-                  value={currentAttempt}
-                  onChange={(event, newValue) => handleChangeAttempt(newValue)}
-                  variant="scrollable"
-                  scrollButtons="auto"
+            <Divider sx={{ mb: 4 }} />
+            
+            {/* Score Summary */}
+            <Grid container spacing={3} sx={{ mb: 4 }}>
+              <Grid item xs={12} md={4}>
+                <Card elevation={2}>
+                  <CardContent sx={{ textAlign: 'center' }}>
+                    <Typography variant="h6" color="primary" gutterBottom>
+                      Score
+                    </Typography>
+                    <Typography variant="h4">
+                      {result.score}/{result.totalQuestions}
+                    </Typography>
+                    <Typography variant="h5" color={isPassed ? "success.main" : "error.main"}>
+                      {Math.round((result.score / result.totalQuestions) * 100)}%
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+              
+              <Grid item xs={12} md={4}>
+                <Card elevation={2}>
+                  <CardContent sx={{ textAlign: 'center' }}>
+                    <Typography variant="h6" color="primary" gutterBottom>
+                      Time Taken
+                    </Typography>
+                    <Typography variant="h4">
+                      {Math.floor(result.timeTaken / 60)}:{String(result.timeTaken % 60).padStart(2, '0')}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      out of {result.duration} minutes
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+              
+              <Grid item xs={12} md={4}>
+                <Card elevation={2}>
+                  <CardContent sx={{ textAlign: 'center' }}>
+                    <Typography variant="h6" color="primary" gutterBottom>
+                      Attempt
+                    </Typography>
+                    <Typography variant="h4">
+                      {attemptNumber}/{result.maxAttempts || 3}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {remainingAttempts > 0 ? 
+                        `${remainingAttempts} attempts remaining` : 
+                        'No attempts remaining'}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+            </Grid>
+            
+            {/* Certification Section (if passed) */}
+            {isPassed && result.certificateId && (
+              <Box sx={{ 
+                mb: 4, 
+                p: 3, 
+                bgcolor: 'success.light', 
+                borderRadius: 2,
+                textAlign: 'center'
+              }}>
+                <EmojiEvents color="success" sx={{ fontSize: 40, mb: 1 }} />
+                <Typography variant="h5" gutterBottom color="success.dark">
+                  Congratulations!
+                </Typography>
+                <Typography variant="body1" paragraph>
+                  You have successfully passed this exam and earned a certificate.
+                </Typography>
+                <Button
+                  variant="contained"
+                  color="success"
+                  onClick={() => window.open(`/api/certificates/${result.certificateId}`, '_blank')}
                 >
-                  {attempts.map((attempt, index) => (
-                    <Tab
-                      key={index}
-                      label={`Attempt ${attempt.attemptNumber || index + 1}`}
-                      icon={attempt.status === 'passed' ? <CheckCircle fontSize="small" color="success" /> : null}
-                      iconPosition="end"
-                    />
-                  ))}
-                </Tabs>
+                  View Certificate
+                </Button>
               </Box>
             )}
-
-            <Box display="flex" flexWrap="wrap" gap={2} sx={{ mb: 3 }}>
-              <Chip
-                icon={<Score />}
-                label={`Score: ${result.score || 0}/${result.totalQuestions || 1}`}
-                color={isPassed ? 'success' : 'error'}
+            
+            {/* Retry Section (if failed and attempts remaining) */}
+            {!isPassed && remainingAttempts > 0 && (
+              <Box sx={{ 
+                mb: 4, 
+                p: 3, 
+                bgcolor: 'info.light', 
+                borderRadius: 2,
+                textAlign: 'center'
+              }}>
+                <Typography variant="h6" gutterBottom color="info.dark">
+                  Don't give up!
+                </Typography>
+                <Typography variant="body1" paragraph>
+                  You can try again. You have {remainingAttempts} attempts remaining.
+                </Typography>
+                <Button
+                  variant="contained"
+                  color="info"
+                  onClick={() => navigate(`/exams/attend/${examId}?newAttempt=true`, {
+                    state: { fromExamCompletion: true, completedExamId: examId }
+                  })}
+                >
+                  Try Again
+                </Button>
+              </Box>
+            )}
+            
+            {/* No attempts remaining warning */}
+            {!isPassed && remainingAttempts <= 0 && (
+              <Box sx={{ 
+                mb: 4, 
+                p: 3, 
+                bgcolor: 'error.light', 
+                borderRadius: 2,
+                textAlign: 'center'
+              }}>
+                <Typography variant="h6" gutterBottom color="error.dark">
+                  Maximum Attempts Reached
+                </Typography>
+                <Typography variant="body1">
+                  You have no remaining attempts for this exam.
+                </Typography>
+              </Box>
+            )}
+            
+            {/* Actions */}
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 4 }}>
+              <Button
                 variant="outlined"
-              />
-
-              <Chip
-                icon={<Score />}
-                label={`${percentage}%`}
-                color={isPassed ? 'success' : 'error'}
-                variant="outlined"
-              />
-
-              <Chip label={isPassed ? 'PASSED' : 'FAILED'} color={isPassed ? 'success' : 'error'} />
-
-              {isNewAttempt && (
-                <Chip icon={<Refresh />} label="Second Attempt" color="primary" variant="outlined" />
-              )}
+                startIcon={<ArrowBack />}
+                onClick={() => navigate('/available-exams', { 
+                  state: { fromExamCompletion: true, completedExamId: examId }
+                })}
+              >
+                Back to Exams
+              </Button>
+              
+              <Button
+                variant="contained"
+                onClick={() => navigate(`/exam-details/${examId}`)}
+              >
+                Exam Details
+              </Button>
             </Box>
-
-            <Box sx={{ mb: 3 }}>
-              <Typography variant="subtitle1" gutterBottom>
-                <CalendarToday fontSize="small" sx={{ mr: 1, verticalAlign: 'middle' }} />
-                Completed on: {formatDate(result.endTime || new Date())}
-              </Typography>
-
-              <Typography variant="subtitle1" gutterBottom>
-                <AccessTime fontSize="small" sx={{ mr: 1, verticalAlign: 'middle' }} />
-                Time taken: {Math.ceil((new Date(result.endTime || Date.now()) - new Date(result.startTime || Date.now())) / 60000)}{' '}
-                minutes
-              </Typography>
-            </Box>
-
-            <Divider sx={{ mb: 3 }} />
-
-            <Typography variant="h5" gutterBottom>
-              Question Breakdown
-            </Typography>
-
-            {(() => {
-              if (result.answers && result.answers.length > 0) {
-                return (
-                  <List>
-                    {result.answers.map((question, index) => (
-                      <Paper
-                        key={index}
-                        variant="outlined"
-                        sx={{
-                          mb: 2,
-                          p: 2,
-                          bgcolor: question.isCorrect ? 'rgba(76, 175, 80, 0.1)' : 'rgba(244, 67, 54, 0.1)'
-                        }}
-                      >
-                        <Typography variant="h6" gutterBottom>
-                          Question {index + 1}: {question.question}
-                        </Typography>
-
-                        {question.userAnswer && (
-                          <Typography variant="body1" sx={{ mt: 1 }}>
-                            Your answer: <strong>{question.userAnswer}</strong>
-                          </Typography>
-                        )}
-
-                        {!question.isCorrect && question.correctAnswer && (
-                          <Typography variant="body1" color="success.main" sx={{ mt: 1 }}>
-                            Correct answer: <strong>{question.correctAnswer}</strong>
-                          </Typography>
-                        )}
-
-                        <Box sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
-                          {question.isCorrect ? (
-                            <CheckCircle color="success" fontSize="small" sx={{ mr: 1 }} />
-                          ) : (
-                            <Cancel color="error" fontSize="small" sx={{ mr: 1 }} />
-                          )}
-                          <Typography variant="body2" color={question.isCorrect ? 'success.main' : 'error'}>
-                            {question.isCorrect ? 'Correct' : 'Incorrect'}
-                          </Typography>
-                        </Box>
-                      </Paper>
-                    ))}
-                  </List>
-                );
-              } else if (result.questions && result.questions.length > 0) {
-                return (
-                  <List>
-                    {result.questions.map((question, index) => (
-                      <Paper
-                        key={index}
-                        variant="outlined"
-                        sx={{
-                          mb: 2,
-                          p: 2,
-                          bgcolor: question.isCorrect ? 'rgba(76, 175, 80, 0.1)' : 'rgba(244, 67, 54, 0.1)'
-                        }}
-                      >
-                        <Typography variant="h6" gutterBottom>
-                          Question {index + 1}: {question.question || question.questionText}
-                        </Typography>
-
-                        {question.userAnswer && (
-                          <Typography variant="body1" sx={{ mt: 1 }}>
-                            Your answer: <strong>{question.userAnswer}</strong>
-                          </Typography>
-                        )}
-
-                        {!question.isCorrect && question.correctAnswer && (
-                          <Typography variant="body1" color="success.main" sx={{ mt: 1 }}>
-                            Correct answer: <strong>{question.correctAnswer}</strong>
-                          </Typography>
-                        )}
-
-                        <Box sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
-                          {question.isCorrect ? (
-                            <CheckCircle color="success" fontSize="small" sx={{ mr: 1 }} />
-                          ) : (
-                            <Cancel color="error" fontSize="small" sx={{ mr: 1 }} />
-                          )}
-                          <Typography variant="body2" color={question.isCorrect ? 'success.main' : 'error'}>
-                            {question.isCorrect ? 'Correct' : 'Incorrect'}
-                          </Typography>
-                        </Box>
-                      </Paper>
-                    ))}
-                  </List>
-                );
-              } else {
-                return <Typography variant="body1">No question details available.</Typography>;
-              }
-            })()}
           </Paper>
         </Container>
       );

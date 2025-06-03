@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import examAttendanceApi from '../api/examAttendanceApi';
-import withExamSecurity from '../components/withExamSecurity';
+import securityUtils from '../utils/securityUtils';
+import FullscreenManager from '../components/FullscreenManager';
 import { useSnackbar } from 'notistack';
 
 import {
@@ -57,6 +58,8 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const [maxAttemptsReached, setMaxAttemptsReached] = useState(false);
   const [attemptHistory, setAttemptHistory] = useState([]);
   const [examResult, setExamResult] = useState(null);
+  const [fullscreenActive, setFullscreenActive] = useState(false);
+  const [fullscreenExits, setFullscreenExits] = useState([]);
   
   // Get user info and determine admin status
   const user = JSON.parse(localStorage.getItem("user"));
@@ -108,6 +111,13 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
         
         // Fetch first question
         await fetchQuestion(1);
+        
+        // Activate fullscreen mode and security
+        if (!isAdmin) {
+          setFullscreenActive(true);
+          activateSecurityMode();
+        }
+        
       } catch (error) {
         console.error('Error fetching exam data:', error);
         enqueueSnackbar('Failed to load exam. Please try again.', {
@@ -120,86 +130,41 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     };
 
     fetchExamData();
-  }, [examId, isNewAttempt, enqueueSnackbar]);
+  }, [examId, isNewAttempt, enqueueSnackbar, isAdmin, activateSecurityMode]);
 
-  // Handle full-screen mode
-  useEffect(() => {
-    if (isAdmin || maxAttemptsReached || examResult || examSubmitted) {
-      return;
+  // Handle fullscreen exit events
+  const handleFullscreenExit = useCallback((exitData) => {
+    // Record fullscreen exit
+    setFullscreenExits(prev => [...prev, exitData]);
+    
+    // Send security event to server using our utility
+    securityUtils.reportFullscreenExit(examId, exitData.warningCount);
+    
+    // Show a warning to the user
+    enqueueSnackbar(
+      exitData.warningCount >= 3 
+        ? '⚠️ SEVERE WARNING: Multiple fullscreen exits detected! This incident will be reported.' 
+        : '⚠️ Warning: Exiting fullscreen is not allowed during the exam.',
+      {
+        variant: exitData.warningCount >= 3 ? 'error' : 'warning',
+        anchorOrigin: { vertical: 'top', horizontal: 'center' },
+        autoHideDuration: exitData.warningCount >= 3 ? 8000 : 5000
+      }
+    );
+    
+    // Auto-submit after too many warnings using our utility
+    if (securityUtils.shouldAutoSubmit(exitData.warningCount)) {
+      enqueueSnackbar('Multiple security violations detected. Exam will be submitted automatically.', {
+        variant: 'error',
+        anchorOrigin: { vertical: 'bottom', horizontal: 'center' }
+      });
+      
+      // Submit after 3 seconds to allow user to read message
+      setTimeout(() => {
+        handleCompleteExam(true);
+      }, 3000);
     }
-
-    const requestFullScreen = async () => {
-      try {
-        console.log('Requesting fullscreen mode for exam');
-        const element = document.documentElement;
-        
-        // Try all possible fullscreen methods
-        if (element.requestFullscreen) {
-          await element.requestFullscreen();
-        } else if (element.mozRequestFullScreen) {
-          await element.mozRequestFullScreen();
-        } else if (element.webkitRequestFullscreen) {
-          await element.webkitRequestFullscreen();
-        } else if (element.msRequestFullscreen) {
-          await element.msRequestFullscreen();
-        }
-        
-        // Check if fullscreen was actually enabled
-        setTimeout(() => {
-          const isFullScreen = !!(
-            document.fullscreenElement ||
-            document.webkitFullscreenElement ||
-            document.mozFullScreenElement ||
-            document.msFullscreenElement
-          );
-          
-          if (isFullScreen) {
-            console.log('Successfully entered fullscreen mode');
-            enqueueSnackbar('Exam started in fullscreen mode for security purposes', {
-              variant: 'info',
-              anchorOrigin: { vertical: 'top', horizontal: 'center' }
-            });
-          } else {
-            console.warn('Failed to enter fullscreen automatically, showing prompt');
-            // Show a prompt for user interaction
-            const userPrompt = window.confirm(
-              'For security purposes, this exam must be taken in fullscreen mode. Click OK to enter fullscreen.'
-            );
-            
-            if (userPrompt) {
-              // Retry with user interaction
-              if (element.requestFullscreen) {
-                element.requestFullscreen();
-              } else if (element.mozRequestFullScreen) {
-                element.mozRequestFullScreen();
-              } else if (element.webkitRequestFullscreen) {
-                element.webkitRequestFullscreen();
-              } else if (element.msRequestFullscreen) {
-                element.msRequestFullscreen();
-              }
-            }
-          }
-        }, 500);
-        
-        activateSecurityMode();
-      } catch (error) {
-        console.error('Failed to enter full-screen mode:', error);
-        enqueueSnackbar('Unable to enter full-screen mode. The exam will continue in normal mode.', {
-          variant: 'warning',
-          anchorOrigin: { vertical: 'top', horizontal: 'center' }
-        });
-        activateSecurityMode();
-      }
-    };
-
-    requestFullScreen();
-
-    return () => {
-      if (!isAdmin) {
-        deactivateSecurityMode();
-      }
-    };
-  }, [isAdmin, maxAttemptsReached, examResult, examSubmitted, activateSecurityMode, deactivateSecurityMode, enqueueSnackbar]);
+  }, [examId, enqueueSnackbar]);
 
   // Fetch question data
   const fetchQuestion = async (pageNumber) => {
@@ -277,69 +242,16 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   };
 
   // Handle exam completion
-  const handleCompleteExam = async (isEscapeTriggered = false) => {
+  const handleCompleteExam = async (isSecurityViolation = false) => {
     try {
       setSubmitting(true);
       setExamSubmitted(true);
       
+      // Deactivate fullscreen and security mode
+      setFullscreenActive(false);
+      
       if (!isAdmin) {
         deactivateSecurityMode();
-        
-        // Exit fullscreen mode
-        try {
-          console.log('Exiting fullscreen mode after exam completion');
-          
-          // Trigger the flag for controlled fullscreen exit
-          window.autoExitFullScreenTriggered = true;
-          
-          // Try all possible exit methods
-          if (document.exitFullscreen) {
-            await document.exitFullscreen();
-          } else if (document.webkitExitFullscreen) {
-            await document.webkitExitFullscreen();
-          } else if (document.mozCancelFullScreen) {
-            await document.mozCancelFullScreen();
-          } else if (document.msExitFullscreen) {
-            await document.msExitFullscreen();
-          }
-          
-          // Verify exit was successful
-          setTimeout(() => {
-            const isStillFullscreen = !!(
-              document.fullscreenElement ||
-              document.webkitFullscreenElement ||
-              document.mozFullScreenElement ||
-              document.msFullscreenElement
-            );
-            
-            if (isStillFullscreen) {
-              console.warn('Failed to exit fullscreen automatically, trying alternative method');
-              // Force the body element to lose focus which can help exit fullscreen
-              if (document.body) {
-                document.body.blur();
-              }
-              
-              // Try again
-              if (document.exitFullscreen) {
-                document.exitFullscreen().catch(() => {});
-              } else if (document.webkitExitFullscreen) {
-                document.webkitExitFullscreen();
-              } else if (document.mozCancelFullScreen) {
-                document.mozCancelFullScreen();
-              } else if (document.msExitFullscreen) {
-                document.msExitFullscreen();
-              }
-            }
-          }, 300);
-          
-          // Dispatch exam submitted event
-          document.dispatchEvent(new CustomEvent('examSubmitted', { 
-            detail: { submitted: true }
-          }));
-          
-        } catch (error) {
-          console.error('Error exiting full-screen:', error);
-        }
       }
 
       console.log('Completing exam...');
@@ -347,10 +259,15 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
       console.log('Exam completion response:', response);
       setExamResult(response);
       
+      // Dispatch event to notify other components
+      document.dispatchEvent(new CustomEvent('examSubmitted', { 
+        detail: { submitted: true, examId: examId }
+      }));
+      
       enqueueSnackbar(
-        isEscapeTriggered ? 'Exam submitted due to security exit.' : 'Exam submitted successfully!',
+        isSecurityViolation ? 'Exam submitted due to security violations.' : 'Exam submitted successfully!',
         {
-          variant: isEscapeTriggered ? 'warning' : 'success',
+          variant: isSecurityViolation ? 'warning' : 'success',
           anchorOrigin: { vertical: 'top', horizontal: 'center' }
         }
       );
@@ -424,51 +341,71 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
 
   // Render exam result view
   if (examResult) {
-    // Exit fullscreen when showing exam results
-    useEffect(() => {
-      const exitFullScreen = async () => {
-        if (!isAdmin) {
-          try {
-            if (document.exitFullscreen) {
-              await document.exitFullscreen();
-            } else if (document.webkitExitFullscreen) {
-              await document.webkitExitFullscreen();
-            } else if (document.mozCancelFullScreen) {
-              await document.mozCancelFullScreen();
-            } else if (document.msExitFullscreen) {
-              await document.msExitFullscreen();
-            }
-            console.log('Exited fullscreen mode after showing results');
-            
-            // Dispatch exam submitted event to notify other components
-            document.dispatchEvent(new CustomEvent('examSubmitted', { 
-              detail: { submitted: true }
-            }));
-            
-          } catch (error) {
-            console.error('Error exiting full-screen in results view:', error);
-          }
-        }
-      };
-      
-      exitFullScreen();
-    }, [isAdmin]);
+    // Calculate if user passed
+    const passed = examResult.score >= examResult.passingScore;
     
     return (
       <Container maxWidth="md" sx={{ mt: 4, mb: 4 }}>
         <Paper elevation={3} sx={{ p: 4 }}>
           <Box sx={{ textAlign: 'center', mb: 4 }}>
-            <Done color="success" sx={{ fontSize: 60, mb: 2 }} />
+            <Done color={passed ? "success" : "action"} sx={{ fontSize: 60, mb: 2 }} />
             <Typography variant="h4" gutterBottom color="primary">
               Exam Completed
             </Typography>
+            <Typography variant="h6" gutterBottom sx={{
+              color: passed ? 'success.main' : 'text.secondary',
+              fontWeight: 'bold'
+            }}>
+              {passed ? 'Exam Passed!' : 'Exam Not Passed'}
+            </Typography>
             <Typography variant="h6" gutterBottom>
-              Score: {examResult.score} / {examResult.totalQuestions}
+              Score: {examResult.score} / {examResult.totalQuestions} 
+              ({Math.round((examResult.score / examResult.totalQuestions) * 100)}%)
             </Typography>
             <Typography variant="body1" gutterBottom>
               Time Taken: {formatTime(examResult.timeTaken)}
             </Typography>
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              Passing Score: {examResult.passingScore}%
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              Attempt: {examResult.attemptCount} of {examResult.maxAttempts}
+            </Typography>
           </Box>
+          
+          {passed && examResult.certificateId && (
+            <Box sx={{ textAlign: 'center', mb: 3, p: 2, bgcolor: 'success.light', borderRadius: 1 }}>
+              <Typography variant="h6" sx={{ color: 'success.dark', mb: 1 }}>
+                Congratulations!
+              </Typography>
+              <Typography variant="body1" sx={{ mb: 2 }}>
+                You have successfully passed this exam and earned a certificate.
+              </Typography>
+              <Button
+                variant="contained"
+                color="success"
+                onClick={() => window.open(`/api/certificates/${examResult.certificateId}`, '_blank')}
+              >
+                View Certificate
+              </Button>
+            </Box>
+          )}
+          
+          {!passed && examResult.remainingAttempts > 0 && (
+            <Box sx={{ textAlign: 'center', mb: 3, p: 2, bgcolor: 'info.light', borderRadius: 1 }}>
+              <Typography variant="body1" sx={{ mb: 2 }}>
+                You can try again. Remaining attempts: {examResult.remainingAttempts}
+              </Typography>
+              <Button
+                variant="contained"
+                color="info"
+                onClick={() => navigate(`/exams/attend/${examId}?newAttempt=true`)}
+              >
+                Try Again
+              </Button>
+            </Box>
+          )}
+          
           <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2 }}>
             <Button
               variant="outlined"
@@ -494,101 +431,107 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   // Render exam interface
   if (!currentQuestion) return null;
 
+  // Wrap the exam content with FullscreenManager
   return (
-    <Box sx={{ 
-      minHeight: '100vh', 
-      bgcolor: '#f8fafc',
-      py: 4,
-      backgroundImage: 'linear-gradient(to bottom right, #e8eaf6 0%, #f8fafc 100%)'
-    }}>
-      <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
-        <Paper elevation={3} sx={{ p: 4, mb: 4 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-            <Typography variant="h5" color="primary">
-              Question {currentPage} of {examStatus.totalPages}
-            </Typography>
-            <Chip
-              icon={<AccessTime />}
-              label={`Time Remaining: ${formatTime(timeRemaining)}`}
-              color="primary"
-              variant="outlined"
+    <FullscreenManager 
+      active={fullscreenActive && !isAdmin && !examSubmitted}
+      onFullscreenExit={handleFullscreenExit}
+    >
+      <Box sx={{ 
+        minHeight: '100vh', 
+        bgcolor: '#f8fafc',
+        py: 4,
+        backgroundImage: 'linear-gradient(to bottom right, #e8eaf6 0%, #f8fafc 100%)'
+      }}>
+        <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
+          <Paper elevation={3} sx={{ p: 4, mb: 4 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+              <Typography variant="h5" color="primary">
+                Question {currentPage} of {examStatus.totalPages}
+              </Typography>
+              <Chip
+                icon={<AccessTime />}
+                label={`Time Remaining: ${formatTime(timeRemaining)}`}
+                color="primary"
+                variant="outlined"
+              />
+            </Box>
+            <LinearProgress 
+              variant="determinate" 
+              value={calculateProgress()} 
+              sx={{ height: 8, borderRadius: 4, mb: 3 }}
             />
-          </Box>
-          <LinearProgress 
-            variant="determinate" 
-            value={calculateProgress()} 
-            sx={{ height: 8, borderRadius: 4, mb: 3 }}
-          />
-        </Paper>
+          </Paper>
 
-        <Card sx={{ mb: 4 }}>
-          <CardContent>
-            <Typography variant="h6" sx={{ mb: 3, lineHeight: 1.5 }}>
-              {currentQuestion.text}
-            </Typography>
-            <FormControl component="fieldset" sx={{ width: '100%' }}>
-              <RadioGroup
-                value={selectedAnswer}
-                onChange={handleAnswerChange}
-                sx={{ mt: 2 }}
-              >
-                {currentQuestion.options &&
-                  currentQuestion.options.map((option, index) => (
-                    <FormControlLabel
-                      key={index}
-                      value={option}
-                      control={
-                        <Radio 
-                          sx={{
-                            '&.Mui-checked': {
-                              color: '#1a237e'
-                            }
-                          }}
-                        />
-                      }
-                      label={option}
-                      sx={{
-                        mb: 2,
-                        p: 2,
-                        width: '100%',
-                        borderRadius: 2,
-                        border: '1px solid #e0e0e0',
-                        transition: 'all 0.2s ease',
-                        bgcolor: selectedAnswer === option ? '#e8eaf6' : '#ffffff',
-                        '&:hover': {
-                          bgcolor: '#f5f5f5',
-                          transform: 'translateY(-2px)',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
+          <Card sx={{ mb: 4 }}>
+            <CardContent>
+              <Typography variant="h6" sx={{ mb: 3, lineHeight: 1.5 }}>
+                {currentQuestion.text}
+              </Typography>
+              <FormControl component="fieldset" sx={{ width: '100%' }}>
+                <RadioGroup
+                  value={selectedAnswer}
+                  onChange={handleAnswerChange}
+                  sx={{ mt: 2 }}
+                >
+                  {currentQuestion.options &&
+                    currentQuestion.options.map((option, index) => (
+                      <FormControlLabel
+                        key={index}
+                        value={option}
+                        control={
+                          <Radio 
+                            sx={{
+                              '&.Mui-checked': {
+                                color: '#1a237e'
+                              }
+                            }}
+                          />
                         }
-                      }}
-                    />
-                  ))}
-              </RadioGroup>
-            </FormControl>
-          </CardContent>
-        </Card>
+                        label={option}
+                        sx={{
+                          mb: 2,
+                          p: 2,
+                          width: '100%',
+                          borderRadius: 2,
+                          border: '1px solid #e0e0e0',
+                          transition: 'all 0.2s ease',
+                          bgcolor: selectedAnswer === option ? '#e8eaf6' : '#ffffff',
+                          '&:hover': {
+                            bgcolor: '#f5f5f5',
+                            transform: 'translateY(-2px)',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
+                          }
+                        }}
+                      />
+                    ))}
+                </RadioGroup>
+              </FormControl>
+            </CardContent>
+          </Card>
 
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 4 }}>
-          <Button
-            variant="outlined"
-            onClick={handlePrevQuestion}
-            disabled={currentPage === 1 || submitting}
-            startIcon={<ArrowBack />}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={handleAnswerSubmit}
-            disabled={!selectedAnswer || submitting}
-            endIcon={<ArrowForward />}
-          >
-            {currentPage === examStatus.totalPages ? 'Complete Exam' : 'Next'}
-          </Button>
-        </Box>
-      </Container>
-    </Box>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 4 }}>
+            <Button
+              variant="outlined"
+              onClick={handlePrevQuestion}
+              disabled={currentPage === 1 || submitting}
+              startIcon={<ArrowBack />}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={handleAnswerSubmit}
+              disabled={!selectedAnswer || submitting}
+              endIcon={<ArrowForward />}
+            >
+              {currentPage === examStatus.totalPages ? 'Complete Exam' : 'Next'}
+            </Button>
+          </Box>
+        </Container>
+      </Box>
+    </FullscreenManager>
   );
 };
 

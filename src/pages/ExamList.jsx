@@ -15,9 +15,11 @@ import {
   Alert,
   Divider,
   Chip,
-  Pagination
+  Pagination,
+  LinearProgress,
+  Paper
 } from '@mui/material';
-import { School, Timer, Assignment, EventNote } from '@mui/icons-material';
+import { School, Timer, Assignment, EventNote, AccessTime, Check, Warning, PlayArrow, InfoOutlined } from '@mui/icons-material';
 
 const ExamList = () => {
   const [exams, setExams] = useState([]);
@@ -136,76 +138,87 @@ const ExamList = () => {
           )}
           
           <Grid container spacing={3}>
-            {exams.map((exam) => (
-              <Grid item key={exam._id} xs={12} sm={6} md={4}>
-                <Card 
-                  sx={{ 
-                    height: '100%', 
-                    display: 'flex', 
-                    flexDirection: 'column',
-                    transition: 'transform 0.2s ease-in-out',
-                    '&:hover': {
-                      transform: 'translateY(-5px)',
-                      boxShadow: '0 8px 16px rgba(0,0,0,0.1)'
-                    }
-                  }}
-                >
-                  <CardContent sx={{ flexGrow: 1 }}>
-                    <Typography variant="h5" component="h2" gutterBottom>
-                      {exam.title}
-                    </Typography>
-                    
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      {exam.description || 'No description available'}
-                    </Typography>
-                    
-                    <Divider sx={{ my: 1.5 }} />
-                    
-                    <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                      <Timer fontSize="small" color="action" sx={{ mr: 1 }} />
-                      <Typography variant="body2">
-                        Duration: {exam.duration} minutes
+            {exams.map((exam) => {
+              // Calculate if the user has passed the exam
+              const bestPercentage = exam.userStatus?.bestPercentage || 0;
+              const hasPassed = bestPercentage >= (exam.passingScore || 60);
+              const isInProgress = exam.userStatus?.inProgress || false;
+              const attemptCount = exam.userStatus?.attemptCount || 0;
+              const maxAttempts = exam.maxAttempts || 3;
+              const remainingAttempts = maxAttempts - attemptCount;
+              const canAttempt = exam.userStatus?.canAttempt !== false && remainingAttempts > 0;
+              
+              return (
+                <Grid item key={exam._id} xs={12} sm={6} md={4}>
+                  <Card 
+                    sx={{ 
+                      height: '100%', 
+                      display: 'flex', 
+                      flexDirection: 'column',
+                      transition: 'transform 0.2s ease-in-out',
+                      '&:hover': {
+                        transform: 'translateY(-5px)',
+                        boxShadow: '0 8px 16px rgba(0,0,0,0.1)'
+                      }
+                    }}
+                  >
+                    <CardContent sx={{ flexGrow: 1 }}>
+                      <Typography variant="h5" component="h2" gutterBottom>
+                        {exam.title}
                       </Typography>
-                    </Box>
-                    
-                    <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                      <Assignment fontSize="small" color="action" sx={{ mr: 1 }} />
-                      <Typography variant="body2">
-                        Questions: {getQuestionCount(exam)}
+                      
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                        {exam.description || 'No description available'}
                       </Typography>
-                    </Box>
+                      
+                      <Divider sx={{ my: 1.5 }} />
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                        <Timer fontSize="small" color="action" sx={{ mr: 1 }} />
+                        <Typography variant="body2">
+                          Duration: {exam.duration} minutes
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                        <Assignment fontSize="small" color="action" sx={{ mr: 1 }} />
+                        <Typography variant="body2">
+                          Questions: {getQuestionCount(exam)}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                        <EventNote fontSize="small" color="action" sx={{ mr: 1 }} />
+                        <Typography variant="body2">
+                          Created: {new Date(exam.createdAt).toLocaleDateString()}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ display: 'flex', justifyContent: 'flex-start', mt: 1 }}>
+                        <Chip 
+                          label={exam.status}
+                          color={exam.status === 'PUBLISHED' ? 'success' : 'primary'}
+                          size="small"
+                          variant="outlined"
+                        />
+                      </Box>
+                    </CardContent>
                     
-                    <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                      <EventNote fontSize="small" color="action" sx={{ mr: 1 }} />
-                      <Typography variant="body2">
-                        Created: {new Date(exam.createdAt).toLocaleDateString()}
-                      </Typography>
-                    </Box>
-                    
-                    <Box sx={{ display: 'flex', justifyContent: 'flex-start', mt: 1 }}>
-                      <Chip 
-                        label={exam.status}
-                        color={exam.status === 'PUBLISHED' ? 'success' : 'primary'}
-                        size="small"
-                        variant="outlined"
-                      />
-                    </Box>
-                  </CardContent>
-                  
-                  <CardActions>
-                    <Button 
-                      component={Link} 
-                      to={`/exam/${exam._id}`} 
-                      variant="contained" 
-                      color="primary"
-                      fullWidth
-                    >
-                      View Details
-                    </Button>
-                  </CardActions>
-                </Card>
-              </Grid>
-            ))}
+                    <CardActions>
+                      <Button 
+                        component={Link} 
+                        to={`/exam/${exam._id}`} 
+                        variant="contained" 
+                        color="primary"
+                        fullWidth
+                      >
+                        View Details
+                      </Button>
+                    </CardActions>
+                  </Card>
+                </Grid>
+              );
+            })}
           </Grid>
           
           {/* Pagination controls */}

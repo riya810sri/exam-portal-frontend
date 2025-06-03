@@ -53,26 +53,91 @@ const ExamHistory = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('recent');
   const [expandedExamId, setExpandedExamId] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     fetchExamHistory();
-  }, [statusFilter, sortBy]);
+  }, [statusFilter, sortBy, refreshKey]);
 
   const fetchExamHistory = async () => {
     try {
       setLoading(true);
+      setError(null);
       
       const params = {
-        status: statusFilter,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
         sort: sortBy,
         search: searchTerm.trim() || undefined
       };
       
+      console.log('Fetching exam history with params:', params);
+      
       const response = await examAttendanceApi.getMyExamHistory(params);
-      setExamHistoryData(response);
+      console.log('Exam history response:', response);
+      
+      if (!response || !response.data) {
+        console.error('Invalid response format:', response);
+        setError("Received invalid data format from server");
+        setExamHistoryData(null);
+        return;
+      }
+      
+      // Transform response if needed
+      let historyData = response.data;
+      
+      // If exams array is not present but attempts or examHistory is, adapt the structure
+      if (!historyData.exams && (historyData.attempts || historyData.examHistory)) {
+        const examsArray = historyData.attempts || historyData.examHistory || [];
+        historyData = {
+          ...historyData,
+          exams: examsArray.map(attempt => {
+            // Transform to expected format if needed
+            return {
+              examId: attempt.examId || attempt._id,
+              title: attempt.examTitle || attempt.title,
+              description: attempt.description || '',
+              formattedBestScore: attempt.score ? `${attempt.score}/${attempt.totalQuestions || 100}` : 'N/A',
+              hasPassed: attempt.passed || attempt.hasPassed || false,
+              attempts: Array.isArray(attempt.attempts) ? attempt.attempts : [attempt]
+            };
+          })
+        };
+      }
+      
+      // Create summary data if missing
+      if (!historyData.summary) {
+        const exams = historyData.exams || [];
+        historyData.summary = {
+          totalExams: exams.length,
+          completedExams: exams.filter(exam => 
+            exam.attempts?.some(a => a.status === 'COMPLETED') || 
+            exam.status === 'COMPLETED'
+          ).length,
+          passedExams: exams.filter(exam => exam.hasPassed).length,
+          passRate: exams.length ? 
+            `${Math.round((exams.filter(exam => exam.hasPassed).length / exams.length) * 100)}%` : 
+            '0%'
+        };
+      }
+      
+      console.log('Processed exam history data:', historyData);
+      setExamHistoryData(historyData);
     } catch (error) {
       console.error('Error fetching detailed exam history:', error);
-      setError("Failed to load your exam history. Please try again later.");
+      // Extract detailed error message if available
+      let errorMessage = "Failed to load your exam history. Please try again later.";
+      if (error.response) {
+        if (error.response.data?.error || error.response.data?.message) {
+          errorMessage = `Error: ${error.response.data.error || error.response.data.message}`;
+        } else if (error.response.status) {
+          errorMessage = `Server error (${error.response.status}). Please try again later.`;
+        }
+      } else if (error.message) {
+        errorMessage = `Error: ${error.message}`;
+      }
+      
+      setError(errorMessage);
+      setExamHistoryData(null);
     } finally {
       setLoading(false);
     }
@@ -81,6 +146,10 @@ const ExamHistory = () => {
   const handleSearch = (e) => {
     e.preventDefault();
     fetchExamHistory();
+  };
+
+  const handleRefresh = () => {
+    setRefreshKey(prevKey => prevKey + 1);
   };
 
   const handleExpandExam = (examId) => {
@@ -122,7 +191,7 @@ const ExamHistory = () => {
         <Button 
           variant="outlined" 
           startIcon={<Refresh />} 
-          onClick={() => fetchExamHistory()}
+          onClick={handleRefresh}
         >
           Refresh
         </Button>
@@ -333,32 +402,52 @@ const ExamHistory = () => {
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {exam.attempts.map((attempt) => (
-                          <TableRow key={attempt.attendanceId} hover>
-                            <TableCell>#{attempt.attemptNumber}</TableCell>
+                        {exam.attempts.map((attempt) => {
+                          // Normalize attempt data structure
+                          const normalizedAttempt = {
+                            attendanceId: attempt.attendanceId || attempt._id || `att-${Math.random().toString(36).substr(2, 9)}`,
+                            attemptNumber: attempt.attemptNumber || 1,
+                            startDate: attempt.startDate || new Date(attempt.startTime || attempt.createdAt).toLocaleDateString(),
+                            startTime: attempt.startTime || new Date(attempt.createdAt).toLocaleTimeString(),
+                            endDate: attempt.endDate || (attempt.endTime ? new Date(attempt.endTime).toLocaleDateString() : 'N/A'),
+                            endTime: attempt.endTime || 'N/A',
+                            duration: attempt.duration || 'N/A',
+                            status: attempt.status || (attempt.completed ? 'COMPLETED' : 'IN_PROGRESS'),
+                            score: attempt.score || 0,
+                            totalQuestions: attempt.totalQuestions || exam.totalQuestions || 0,
+                            percentage: attempt.percentage || (attempt.score && attempt.totalQuestions ? 
+                              Math.round((attempt.score / attempt.totalQuestions) * 100) : 0),
+                            isPassed: attempt.isPassed || attempt.passed || false,
+                            canContinue: attempt.canContinue || (attempt.status === 'IN_PROGRESS'),
+                            canViewResults: attempt.canViewResults || (attempt.status === 'COMPLETED')
+                          };
+                          
+                          return (
+                          <TableRow key={normalizedAttempt.attendanceId} hover>
+                            <TableCell>#{normalizedAttempt.attemptNumber}</TableCell>
                             <TableCell>
-                              {attempt.startDate}<br />
+                              {normalizedAttempt.startDate}<br />
                               <Typography variant="caption" color="text.secondary">
-                                {attempt.startTime}
+                                {normalizedAttempt.startTime}
                               </Typography>
                             </TableCell>
                             <TableCell>
-                              {attempt.endDate !== 'N/A' ? (
+                              {normalizedAttempt.endDate !== 'N/A' ? (
                                 <>
-                                  {attempt.endDate}<br />
+                                  {normalizedAttempt.endDate}<br />
                                   <Typography variant="caption" color="text.secondary">
-                                    {attempt.endTime}
+                                    {normalizedAttempt.endTime}
                                   </Typography>
                                 </>
                               ) : 'In Progress'}
                             </TableCell>
-                            <TableCell>{attempt.duration}</TableCell>
+                            <TableCell>{normalizedAttempt.duration}</TableCell>
                             <TableCell>
-                              {attempt.status === 'COMPLETED' ? (
+                              {normalizedAttempt.status === 'COMPLETED' ? (
                                 <>
-                                  {attempt.score}/{attempt.totalQuestions}
+                                  {normalizedAttempt.score}/{normalizedAttempt.totalQuestions}
                                   <Typography variant="caption" color="text.secondary" display="block">
-                                    ({attempt.percentage}%)
+                                    ({normalizedAttempt.percentage}%)
                                   </Typography>
                                 </>
                               ) : '-'}
@@ -366,12 +455,12 @@ const ExamHistory = () => {
                             <TableCell>
                               <Chip 
                                 size="small"
-                                label={getStatusText(attempt.status, attempt.isPassed)}
-                                color={getStatusChipColor(attempt.status, attempt.isPassed)}
+                                label={getStatusText(normalizedAttempt.status, normalizedAttempt.isPassed)}
+                                color={getStatusChipColor(normalizedAttempt.status, normalizedAttempt.isPassed)}
                               />
                             </TableCell>
                             <TableCell>
-                              {attempt.canContinue && (
+                              {normalizedAttempt.canContinue && (
                                 <Button 
                                   size="small"
                                   variant="outlined"
@@ -381,20 +470,21 @@ const ExamHistory = () => {
                                   Continue
                                 </Button>
                               )}
-                              {attempt.canViewResults && (
+                              {normalizedAttempt.canViewResults && (
                                 <Button 
                                   size="small"
                                   variant="outlined"
                                   component={Link}
                                   to={`/exam-results/${exam.examId}`}
-                                  sx={{ ml: attempt.canContinue ? 1 : 0 }}
+                                  sx={{ ml: normalizedAttempt.canContinue ? 1 : 0 }}
                                 >
                                   View Results
                                 </Button>
                               )}
                             </TableCell>
                           </TableRow>
-                        ))}
+                        );
+                        })}
                       </TableBody>
                     </Table>
                   </TableContainer>

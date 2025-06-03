@@ -58,7 +58,7 @@ export const EndPOINTS = {
         method:Methods.GET
     }),
     examAttempts: (examId) => ({
-        url: `${API_BASE_URL}/api/exam-attendance/${examId}/complete`,
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/attempts`,
         method: Methods.GET
     }),
     questionFetch: (examId) => ({
@@ -154,7 +154,7 @@ export const EndPOINTS = {
     // Security event endpoint
     securityEvent: (examId) => ({
         url: `${API_BASE_URL}/api/exam-attendance/${examId}/security-event`,
-        method: Methods.POST
+        method: 'POST'
     }),
     
     // Role Management Endpoints

@@ -93,86 +93,72 @@ const examAttendanceApi = {
     }
   },
 
-  // Get exam details with intelligent error handling
-  getExamDetails: async (examId, isNewAttempt = false) => {
+  /**
+   * Get exam details for attendance
+   * @param {string} examId - The exam ID
+   * @param {boolean} newAttempt - Whether this is a new attempt
+   * @returns {Promise} Promise object with exam details
+   */
+  getExamDetails: async (examId, newAttempt = false) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
     try {
-      console.log(`Fetching exam details: examId=${examId}, isNewAttempt=${isNewAttempt}`);
-      const sessionId = localStorage.getItem('sessionId');
-      
-      if (!sessionId) {
-        throw new Error('No authentication token found');
-      }
-      
-      // If this is a new attempt, use the dedicated endpoint first
-      if (isNewAttempt) {
-        try {
-          // First cancel any in-progress attempts
-          await examAttendanceApi.cancelInProgressAttempt(examId);
-          // Then initialize the new attempt
-          const newAttemptResponse = await examAttendanceApi.startNewAttempt(examId);
-          console.log('New attempt initialization successful:', newAttemptResponse);
-        } catch (err) {
-          console.error('Failed to initialize new attempt:', err);
-          // Continue with normal flow if new attempt initialization fails
-        }
-      }
-      
-      const endpoint = EndPOINTS.examDetails(examId);
-      
-      const response = await apiRequest(
-        endpoint,
-        null,
-        {
-          headers: {
-            Authorization: sessionId
+      // Construct the URL with newAttempt parameter if needed
+      const endpoint = newAttempt
+        ? { 
+            ...EndPOINTS.examAttendence(examId),
+            url: `${EndPOINTS.examAttendence(examId).url}?newAttempt=true`
           }
+        : EndPOINTS.examAttendence(examId);
+      
+      const response = await apiRequest(endpoint, null, {
+        headers: {
+          Authorization: sessionId
         }
-      );
+      });
       
       return { data: response };
     } catch (error) {
       console.error('Error fetching exam details:', error);
-      return handleMaxAttemptsError(error);
+      throw error;
     }
   },
 
-  // Fetch questions for exam attendance with pagination
+  /**
+   * Fetch exam questions for a specific page
+   * @param {string} examId - The exam ID
+   * @param {number} page - Page number
+   * @param {number} limit - Number of questions per page
+   * @param {boolean} newAttempt - Whether this is a new attempt
+   * @returns {Promise} Promise object with question data
+   */
   fetchExamQuestions: async (examId, page = 1, limit = 1, newAttempt = false) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
     try {
-      // If this is a regular attempt, try to cancel any in-progress attempts first
-      if (!newAttempt) {
-        await examAttendanceApi.cancelInProgressAttempt(examId);
-      }
+      // Create endpoint with query parameters
+      const url = `${EndPOINTS.questionFetch(examId).url}?page=${page}&limit=${limit}${newAttempt ? '&newAttempt=true' : ''}`;
+      const endpoint = {
+        url,
+        method: EndPOINTS.questionFetch(examId).method
+      };
       
-      console.log(`Fetching exam questions (page ${page})`);
-      const response = await axios.get(`/api/exam-attendance/${examId}/attend`, {
-        params: { page, limit, newAttempt }
-      });
-      return response.data;
-    } catch (error) {
-      // Handle DuplicateKeyError specifically
-      if (error.response?.data?.error === 'DuplicateKeyError' || 
-          (error.response?.data?.message && error.response.data.message.includes("already have an attempt"))) {
-        console.error('Duplicate attempt error detected, attempting recovery');
-        
-        // Try to cancel the in-progress attempt and retry
-        try {
-          await examAttendanceApi.cancelInProgressAttempt(examId);
-          
-          // Retry the original request after canceling
-          const retryResponse = await axios.get(`/api/exam-attendance/${examId}/attend`, {
-            params: { page, limit, newAttempt }
-          });
-          console.log('Recovery successful after canceling in-progress attempt');
-          return retryResponse.data;
-        } catch (retryError) {
-          console.error('Error on retry after cancellation:', retryError);
-          return handleMaxAttemptsError(retryError);
+      const response = await apiRequest(endpoint, null, {
+        headers: {
+          Authorization: sessionId
         }
-      }
+      });
       
-      // Use the helper function to handle other errors consistently
-      return handleMaxAttemptsError(error);
+      return { data: response };
+    } catch (error) {
+      console.error('Error fetching exam questions:', error);
+      throw error;
     }
   },
 
@@ -374,59 +360,120 @@ const examAttendanceApi = {
   },
   
   // Get user's exam history and summary
-  getMyExams: async () => {
+  getMyExams: async (params = {}) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
     try {
-      const sessionId = localStorage.getItem('sessionId');
-      if (!sessionId) {
-        throw new Error('No authentication token found');
+      // Construct URL with query parameters if any are provided
+      let url = EndPOINTS.myExams.url;
+      if (params && Object.keys(params).length > 0) {
+        const searchParams = new URLSearchParams();
+        Object.keys(params).forEach(key => {
+          if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+            searchParams.append(key, params[key]);
+          }
+        });
+        if (searchParams.toString()) {
+          url += '?' + searchParams.toString();
+        }
       }
       
-      console.log('Fetching exam history with proper authentication');
-      // Use the apiRequest function with explicit authorization
-      const data = await apiRequest(
-        EndPOINTS.myExams,
-        null,
-        {
-          headers: {
-            Authorization: sessionId
+      console.log('Fetching my exams with URL:', url);
+      
+      try {
+        const response = await apiRequest(
+          {
+            url: url,
+            method: EndPOINTS.myExams.method
+          },
+          null,
+          {
+            headers: {
+              Authorization: sessionId,
+              'Content-Type': 'application/json'
+            }
           }
+        );
+        
+        console.log('Got my exams response:', response);
+        
+        // If the API returns data directly or wrapped in a data object
+        if (response.data) {
+          return { data: response.data };
+        } else {
+          return { data: response };
         }
-      );
-      console.log('Received exam data:', data);
-      return data;
+      } catch (apiError) {
+        console.error('API error in getMyExams:', apiError);
+        throw apiError;
+      }
     } catch (error) {
-      console.error('Error fetching exam history:', error);
+      console.error('Error fetching user exams:', error);
       throw error;
     }
   },
   
   // Get detailed exam history with filtering options
   getMyExamHistory: async (params = {}) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
     try {
-      console.log('Fetching detailed exam history');
-      const sessionId = localStorage.getItem('sessionId');
-      
-      if (!sessionId) {
-        throw new Error('No authentication token found');
+      // Construct URL with query parameters if any are provided
+      let url = EndPOINTS.myExamHistory.url;
+      if (params && Object.keys(params).length > 0) {
+        const searchParams = new URLSearchParams();
+        Object.keys(params).forEach(key => {
+          if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+            searchParams.append(key, params[key]);
+          }
+        });
+        if (searchParams.toString()) {
+          url += '?' + searchParams.toString();
+        }
       }
       
-      // Use the apiRequest function which automatically handles authentication
-      const data = await apiRequest(
-        {
-          ...EndPOINTS.myExamHistory,
-          params
-        },
-        null,
-        {
-          headers: {
-            Authorization: sessionId
+      // Force request to be fresh with a timestamp
+      const timestamp = new Date().getTime();
+      url += (url.includes('?') ? '&' : '?') + `t=${timestamp}`;
+      
+      console.log('Fetching exam history with URL:', url);
+      
+      try {
+        const response = await apiRequest(
+          {
+            url: url,
+            method: EndPOINTS.myExamHistory.method
+          },
+          null,
+          {
+            headers: {
+              Authorization: sessionId,
+              'Cache-Control': 'no-cache, no-store',
+              'Content-Type': 'application/json'
+            }
           }
+        );
+        
+        console.log('Got exam history response:', response);
+        
+        // If the API returns data directly or wrapped in a data object
+        if (response.data) {
+          return { data: response.data };
+        } else {
+          return { data: response };
         }
-      );
-      console.log('Received detailed exam history:', data);
-      return data;
+      } catch (apiError) {
+        console.error('API error in getMyExamHistory:', apiError);
+        throw apiError;
+      }
     } catch (error) {
-      console.error('Error fetching detailed exam history:', error);
+      console.error('Error fetching exam history:', error);
       throw error;
     }
   },
@@ -517,6 +564,189 @@ const examAttendanceApi = {
       console.error('Error sending security event:', error);
       // Non-critical error - just log it and continue
       return { status: 'error', message: 'Failed to send security event' };
+    }
+  },
+
+  // Get exam status for a specific exam
+  getExamStatus: async (examId) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.examAttendence(examId), null, {
+        headers: {
+          Authorization: sessionId
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error fetching exam status:', error);
+      throw error;
+    }
+  },
+  
+  // Start attending an exam
+  startExam: async (examId, newAttempt = false) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      // Use the appropriate endpoint based on whether this is a new attempt
+      const endpoint = newAttempt 
+        ? `${EndPOINTS.examAttend(examId).url}?newAttempt=true`
+        : EndPOINTS.examAttend(examId).url;
+      
+      const response = await apiRequest(
+        { url: endpoint, method: EndPOINTS.examAttend(examId).method },
+        null,
+        {
+          headers: {
+            Authorization: sessionId
+          }
+        }
+      );
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error starting exam:', error);
+      throw error;
+    }
+  },
+  
+  // Submit an answer during an exam
+  submitAnswer: async (examId, answerData) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.answerSubmit(examId), answerData, {
+        headers: {
+          Authorization: sessionId,
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error submitting answer:', error);
+      throw error;
+    }
+  },
+  
+  // Complete an exam
+  completeExam: async (examId) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.completeExam(examId), null, {
+        headers: {
+          Authorization: sessionId
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error completing exam:', error);
+      throw error;
+    }
+  },
+  
+  // Get exam results
+  getExamResult: async (examId) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.examResult(examId), null, {
+        headers: {
+          Authorization: sessionId
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error fetching exam result:', error);
+      throw error;
+    }
+  },
+  
+  // Report security events during an exam
+  reportSecurityEvent: async (examId, eventData) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.securityEvent(examId), eventData, {
+        headers: {
+          Authorization: sessionId,
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error reporting security event:', error);
+      throw error;
+    }
+  },
+  
+  // Check if a user is eligible to take an exam
+  checkExamEligibility: async (examId) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.checkExamEligibility(examId), null, {
+        headers: {
+          Authorization: sessionId
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error checking exam eligibility:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Get all attempts for an exam
+   * @param {string} examId - The exam ID
+   * @returns {Promise} Promise object with attempts data
+   */
+  getExamAttempts: async (examId) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.examAttempts(examId), null, {
+        headers: {
+          Authorization: sessionId
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error fetching exam attempts:', error);
+      throw error;
     }
   }
 };
