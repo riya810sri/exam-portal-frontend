@@ -254,41 +254,61 @@ const Dashboard = () => {
   const getExamStatus = (exam) => {
     const userStatus = exam.userStatus || {};
     const attemptCount = userStatus.attemptCount || (Array.isArray(exam.attempts) ? exam.attempts.length : 0);
+    const hasAttemptData = hasAttempts(exam);
+    const examPassed = isExamPassed(exam);
     
-    console.log(`Getting status for exam: ${exam.title || exam.examTitle}`, {
-      attempts: exam.attempts,
+    console.log(`🔍 DEBUGGING getExamStatus for exam: "${exam.title || exam.examTitle}"`, {
+      examId: exam._id || exam.examId,
       userStatus,
       attemptCount,
-      hasAttempts: hasAttempts(exam),
-      isExamPassed: isExamPassed(exam)
+      hasAttemptData,
+      examPassed,
+      attempts: exam.attempts,
+      attemptsLength: Array.isArray(exam.attempts) ? exam.attempts.length : 'not array',
+      hasAttemptsProperty: exam.hasAttempts
     });
     
-    // Check if user has never attempted the exam
-    if (attemptCount === 0 && !hasAttempts(exam)) {
+    // FIXED: Check if user has never attempted the exam more accurately
+    // Only return "not-attempted" if BOTH conditions are true:
+    // 1. No attempts recorded in userStatus.attemptCount
+    // 2. No attempts in exam.attempts array
+    // 3. hasAttempts property is false
+    const hasNoAttempts = attemptCount === 0 && !hasAttemptData && (!Array.isArray(exam.attempts) || exam.attempts.length === 0);
+    
+    console.log(`🔍 Attempt check for "${exam.title}":`, {
+      attemptCount,
+      hasAttemptData,
+      attemptsArrayLength: Array.isArray(exam.attempts) ? exam.attempts.length : 'not array',
+      hasNoAttempts
+    });
+    
+    if (hasNoAttempts) {
+      console.log(`✅ Exam "${exam.title}" status: NOT ATTEMPTED`);
       return { status: 'not-attempted', label: 'Not Attempted', color: 'bg-gray-500' };
     }
     
     // First check if exam is passed (highest priority)
-    if (isExamPassed(exam)) {
-      console.log(`Exam ${exam.title || exam.examTitle} is PASSED`);
+    if (examPassed) {
+      console.log(`✅ Exam "${exam.title}" status: PASSED`);
       return { status: 'passed', label: 'Passed', color: 'bg-green-500' };
     }
     
     // Check for in-progress attempts
     const isInProgress = userStatus.inProgress || (exam.attempts && exam.attempts.some(attempt => attempt.status !== 'COMPLETED'));
     if (isInProgress) {
-      console.log(`Exam ${exam.title || exam.examTitle} has IN PROGRESS attempts`);
+      console.log(`✅ Exam "${exam.title}" status: IN PROGRESS`);
       return { status: 'in-progress', label: 'In Progress', color: 'bg-yellow-500' };
     }
     
     // If has attempts but not passed and all completed, then failed
     const hasCompleted = exam.attempts && exam.attempts.some(attempt => attempt.status === 'COMPLETED');
     if (hasCompleted || attemptCount > 0) {
-      console.log(`Exam ${exam.title || exam.examTitle} is FAILED (completed but not passed)`);
+      console.log(`✅ Exam "${exam.title}" status: FAILED (completed but not passed)`);
       return { status: 'failed', label: 'Failed', color: 'bg-red-500' };
     }
     
-    console.log(`Exam ${exam.title || exam.examTitle} defaulting to IN PROGRESS`);
+    // Default case - if we have attempts but none of the above conditions met
+    console.log(`✅ Exam "${exam.title}" status: defaulting to IN PROGRESS`);
     return { status: 'in-progress', label: 'In Progress', color: 'bg-yellow-500' };
   };
 
