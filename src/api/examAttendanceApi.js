@@ -498,10 +498,7 @@ const examAttendanceApi = {
       }
       
       const response = await apiRequest(
-        {
-          url: `${API_BASE_URL}/api/exam-attendance/${examId}/security-event`,
-          method: 'POST'
-        },
+        EndPOINTS.securityEvent(examId),
         {
           eventType,
           eventData,

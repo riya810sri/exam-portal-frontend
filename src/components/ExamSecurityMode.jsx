@@ -129,20 +129,6 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     };
   }, [isDebugMode, isActive, isAdmin, isExamSubmitted, isBlurred, blurIntensity, isFullScreen]);
 
-  // Update internal state when external examSubmitted prop changes
-  useEffect(() => {
-    if (examSubmitted) {
-      console.log('[ExamSecurityMode] Exam submitted status received from parent');
-      setIsExamSubmitted(true);
-      window.examSubmittedFlag = true;
-      
-      // Force exit fullscreen when exam is submitted
-      if (checkFullScreenState()) {
-        exitFullScreen();
-      }
-    }
-  }, [examSubmitted]);
-
   // Check the current full-screen state from the DOM
   const checkFullScreenState = useCallback(() => {
     const isCurrentlyFullScreen = !!(
@@ -155,6 +141,20 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     setIsFullScreen(isCurrentlyFullScreen);
     return isCurrentlyFullScreen;
   }, []);
+
+  // Function to send security events to the server - MOVED BEFORE applyBlankScreen
+  const sendSecurityEvent = useCallback((eventType, eventData) => {
+    if (!isActive || isAdmin || isExamSubmitted || !examId) return;
+    
+    console.log(`[ExamSecurityMode] Sending security event: ${eventType}`);
+    examAttendanceApi.sendSecurityEvent(examId, eventType, eventData)
+      .then(response => {
+        console.log('[ExamSecurityMode] Security event sent:', response);
+      })
+      .catch(error => {
+        console.error('[ExamSecurityMode] Failed to send security event:', error);
+      });
+  }, [isActive, isAdmin, isExamSubmitted, examId]);
 
   // Enhanced blank screen protection for screenshots
   const applyBlankScreen = useCallback((duration = 2000, reason = 'screenshot') => {
@@ -288,6 +288,85 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     }
   }, [enqueueSnackbar]);
 
+  // Function to exit full-screen mode with robust error handling
+  const exitFullScreen = useCallback(async () => {
+    // Don't attempt if not in full-screen mode
+    if (!checkFullScreenState()) {
+      return;
+    }
+    
+    try {
+      console.log('[ExamSecurityMode] Exiting full-screen mode');
+      
+      if (document.exitFullscreen) {
+        await document.exitFullscreen().catch(err => {
+          console.warn('[ExamSecurityMode] Standard exit fullscreen error:', err);
+        });
+      } else if (document.mozCancelFullScreen) {
+        await document.mozCancelFullScreen();
+      } else if (document.webkitExitFullscreen) {
+        await document.webkitExitFullscreen();
+      } else if (document.msExitFullscreen) {
+        await document.msExitFullscreen();
+      }
+      
+      // Add a delay to allow the browser to process the exit request
+      await new Promise(resolve => setTimeout(resolve, 300));
+      
+      // Verify exit was successful
+      const isStillFullscreen = !!(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement
+      );
+      
+      // If still in fullscreen, try an alternative approach
+      if (isStillFullscreen) {
+        console.log('[ExamSecurityMode] First exit attempt failed, trying fallback...');
+        
+        // Force the body element to lose focus which can help exit fullscreen in some browsers
+        if (document.body) {
+          document.body.blur();
+        }
+        
+        // Try again with direct approach
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+          document.mozCancelFullScreen();
+        } else if (document.msExitFullscreen) {
+          document.msExitFullscreen();
+        }
+        
+        // Final verification after a short delay
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      
+      // Update internal state
+      checkFullScreenState();
+      
+    } catch (error) {
+      console.error('[ExamSecurityMode] Failed to exit full-screen:', error);
+    }
+  }, [checkFullScreenState]);
+
+  // Update internal state when external examSubmitted prop changes
+  useEffect(() => {
+    if (examSubmitted) {
+      console.log('[ExamSecurityMode] Exam submitted status received from parent');
+      setIsExamSubmitted(true);
+      window.examSubmittedFlag = true;
+      
+      // Force exit fullscreen when exam is submitted
+      if (checkFullScreenState()) {
+        exitFullScreen();
+      }
+    }
+  }, [examSubmitted, checkFullScreenState, exitFullScreen]);
+
   // Function to enter full-screen mode
   const enterFullScreen = useCallback(async () => {
     // Don't attempt if already in full-screen mode or if exam is submitted
@@ -356,71 +435,6 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       }
     }
   }, [checkFullScreenState, enqueueSnackbar, isExamSubmitted, retryCount]);
-
-  // Function to exit full-screen mode with robust error handling
-  const exitFullScreen = useCallback(async () => {
-    // Don't attempt if not in full-screen mode
-    if (!checkFullScreenState()) {
-      return;
-    }
-    
-    try {
-      console.log('[ExamSecurityMode] Exiting full-screen mode');
-      
-      if (document.exitFullscreen) {
-        await document.exitFullscreen().catch(err => {
-          console.warn('[ExamSecurityMode] Standard exit fullscreen error:', err);
-        });
-      } else if (document.mozCancelFullScreen) {
-        await document.mozCancelFullScreen();
-      } else if (document.webkitExitFullscreen) {
-        await document.webkitExitFullscreen();
-      } else if (document.msExitFullscreen) {
-        await document.msExitFullscreen();
-      }
-      
-      // Add a delay to allow the browser to process the exit request
-      await new Promise(resolve => setTimeout(resolve, 300));
-      
-      // Verify exit was successful
-      const isStillFullscreen = !!(
-        document.fullscreenElement ||
-        document.webkitFullscreenElement ||
-        document.mozFullScreenElement ||
-        document.msFullscreenElement
-      );
-      
-      // If still in fullscreen, try an alternative approach
-      if (isStillFullscreen) {
-        console.log('[ExamSecurityMode] First exit attempt failed, trying fallback...');
-        
-        // Force the body element to lose focus which can help exit fullscreen in some browsers
-        if (document.body) {
-          document.body.blur();
-        }
-        
-        // Try again with direct approach
-        if (document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        } else if (document.webkitExitFullscreen) {
-          document.webkitExitFullscreen();
-        } else if (document.mozCancelFullScreen) {
-          document.mozCancelFullScreen();
-        } else if (document.msExitFullscreen) {
-          document.msExitFullscreen();
-        }
-        
-        // Final verification after a short delay
-        await new Promise(resolve => setTimeout(resolve, 300));
-      }
-      
-      // Update internal state
-      checkFullScreenState();
-      
-    } catch (error) {
-      console.error('[ExamSecurityMode] Failed to exit full-screen:', error);
-    }
-  }, [checkFullScreenState]);
 
   // Function to manually trigger fullscreen from user interaction
   const handleManualFullScreen = useCallback(() => {
@@ -1418,20 +1432,6 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       document.removeEventListener('examSubmitted', handleExamSubmittedEvent);
     };
   }, [checkFullScreenState, exitFullScreen]);
-
-  // Function to send security events to the server
-  const sendSecurityEvent = useCallback((eventType, eventData) => {
-    if (!isActive || isAdmin || isExamSubmitted || !examId) return;
-    
-    console.log(`[ExamSecurityMode] Sending security event: ${eventType}`);
-    examAttendanceApi.sendSecurityEvent(examId, eventType, eventData)
-      .then(response => {
-        console.log('[ExamSecurityMode] Security event sent:', response);
-      })
-      .catch(error => {
-        console.error('[ExamSecurityMode] Failed to send security event:', error);
-      });
-  }, [isActive, isAdmin, isExamSubmitted, examId]);
 
   return (
     <div className="exam-security-mode" style={{ height: '100%', position: 'relative' }}>

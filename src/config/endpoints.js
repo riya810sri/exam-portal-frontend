@@ -151,6 +151,12 @@ export const EndPOINTS = {
         method: Methods.PUT
     }),
     
+    // Security event endpoint
+    securityEvent: (examId) => ({
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/security-event`,
+        method: Methods.POST
+    }),
+    
     // Role Management Endpoints
     createRole: {
         url: `${API_BASE_URL}/api/roles`,
