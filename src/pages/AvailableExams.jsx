@@ -37,7 +37,13 @@ import {
   Warning,
   PlayArrow,
   InfoOutlined,
-  Refresh
+  Refresh,
+  Edit,
+  Delete,
+  Publish,
+  Visibility,
+  Settings,
+  UnpublishedOutlined
 } from '@mui/icons-material';
 import ExamCard from '../components/ExamCard';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
@@ -71,7 +77,7 @@ const AvailableExams = () => {
   // Get location state for exam completion
   const [fromExamCompletion, setFromExamCompletion] = useState(false);
   const [completedExamId, setCompletedExamId] = useState(null);
-  
+
   // Force fresh user data from localStorage on each render
   const userData = localStorage.getItem('user');
   const user = userData ? JSON.parse(userData) : null;
@@ -294,6 +300,56 @@ const AvailableExams = () => {
     navigate(`/edit-exam/${examId}`);
   };
 
+  const handlePublishExam = async (examId) => {
+    try {
+      setLoading(true);
+      
+      await examApi.publishExam(examId);
+      
+      // Update the exam status in the UI
+      setExams(exams.map(exam => {
+        if (exam._id === examId) {
+          return { ...exam, isPublished: true };
+        }
+        return exam;
+      }));
+      
+      enqueueSnackbar('Exam published successfully', { variant: 'success' });
+    } catch (error) {
+      console.error('Error publishing exam:', error);
+      enqueueSnackbar('Failed to publish exam. Please try again later.', { variant: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUnpublishExam = async (examId) => {
+    try {
+      setLoading(true);
+      
+      await examApi.unpublishExam(examId);
+      
+      // Update the exam status in the UI
+      setExams(exams.map(exam => {
+        if (exam._id === examId) {
+          return { ...exam, isPublished: false };
+        }
+        return exam;
+      }));
+      
+      enqueueSnackbar('Exam unpublished successfully', { variant: 'success' });
+    } catch (error) {
+      console.error('Error unpublishing exam:', error);
+      enqueueSnackbar('Failed to unpublish exam. Please try again later.', { variant: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleManageExam = (examId) => {
+    navigate(`/exam/${examId}/questions`);
+  };
+
   const getExamStatus = (exam) => {
     const now = new Date();
     const startDate = new Date(exam.startDate);
@@ -410,12 +466,12 @@ const AvailableExams = () => {
   };
 
   if (loading) {
-    return (
+  return (
       <Container maxWidth="lg" sx={{ mt: 8, textAlign: 'center' }}>
         <CircularProgress size={60} thickness={4} />
         <Typography variant="h6" sx={{ mt: 2 }}>
           Loading available exams...
-        </Typography>
+          </Typography>
       </Container>
     );
   }
@@ -479,7 +535,7 @@ const AvailableExams = () => {
           </Button>
         </Box>
       </Box>
-      
+
       <Grid container spacing={4}>
         {exams.map((exam) => {
           // Calculate if the user has passed the exam
@@ -496,11 +552,11 @@ const AvailableExams = () => {
               <Card 
                 elevation={3} 
                 sx={{ 
-                  height: '100%', 
-                  display: 'flex', 
-                  flexDirection: 'column',
-                  transition: 'transform 0.2s, box-shadow 0.2s',
-                  '&:hover': {
+                height: '100%', 
+                display: 'flex',
+                flexDirection: 'column',
+                transition: 'transform 0.2s, box-shadow 0.2s',
+                '&:hover': {
                     transform: 'translateY(-5px)',
                     boxShadow: '0 10px 20px rgba(0,0,0,0.1)'
                   }
@@ -528,8 +584,8 @@ const AvailableExams = () => {
                         size="small"
                       />
                     )}
-                  </Box>
-                  
+        </Box>
+        
                   <Typography variant="body2" color="textSecondary" paragraph sx={{ mb: 3 }}>
                     {exam.description}
                   </Typography>
@@ -552,8 +608,8 @@ const AvailableExams = () => {
                     <Chip 
                       icon={<Assessment />}
                       label={`Pass: ${exam.passingScore || 60}%`}
-                      variant="outlined"
-                      size="small"
+            variant="outlined"
+            size="small"
                     />
                   </Box>
                   
@@ -591,6 +647,82 @@ const AvailableExams = () => {
                   )}
                   
                   <Box sx={{ mt: 'auto' }}>
+                    {isAdmin && (
+                      <Box sx={{ mb: 2, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="primary"
+                          startIcon={<Edit />}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleEditExam(exam._id);
+                          }}
+                        >
+                          Edit
+                        </Button>
+                        
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="secondary"
+                          startIcon={<Settings />}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleManageExam(exam._id);
+                          }}
+                        >
+                          Manage
+                        </Button>
+                        
+                        {isExamPublished(exam) ? (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            startIcon={<UnpublishedOutlined />}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleUnpublishExam(exam._id);
+                            }}
+                          >
+                            Unpublish
+                          </Button>
+                        ) : (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="success"
+                            startIcon={<Publish />}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handlePublishExam(exam._id);
+                            }}
+                          >
+                            Publish
+                          </Button>
+                        )}
+                        
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="error"
+                          startIcon={<Delete />}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleDeleteExam(exam._id);
+                          }}
+                        >
+                          Delete
+                        </Button>
+          </Box>
+                    )}
+                    
                     {isInProgress ? (
                       <Button
                         component={Link}
@@ -626,7 +758,7 @@ const AvailableExams = () => {
                     )}
                     
                     {attemptCount > 0 && (
-                      <Button
+            <Button 
                         component={Link}
                         to={`/exam-results/${exam._id}`}
                         variant="text"
@@ -635,9 +767,9 @@ const AvailableExams = () => {
                         sx={{ mt: 1 }}
                       >
                         View Past Results
-                      </Button>
-                    )}
-                  </Box>
+            </Button>
+          )}
+        </Box>
                 </CardContent>
               </Card>
             </Grid>

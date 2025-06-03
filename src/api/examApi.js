@@ -169,6 +169,84 @@ const examApi = {
       console.error('Error deleting exam:', error);
       throw error;
     }
+  },
+  
+  /**
+   * Publish an exam by ID
+   * @param {string} examId - The exam ID to publish
+   * @returns {Promise} Promise object with publish result
+   */
+  publishExam: async (examId) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.examPublish(examId), null, {
+        headers: {
+          Authorization: sessionId,
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error publishing exam:', error);
+      throw error;
+    }
+  },
+  
+  /**
+   * Unpublish an exam by ID
+   * @param {string} examId - The exam ID to unpublish
+   * @returns {Promise} Promise object with unpublish result
+   */
+  unpublishExam: async (examId) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.examUnpublish(examId), null, {
+        headers: {
+          Authorization: sessionId,
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error unpublishing exam:', error);
+      throw error;
+    }
+  },
+  
+  /**
+   * Approve an exam by ID
+   * @param {string} examId - The exam ID to approve
+   * @returns {Promise} Promise object with approval result
+   */
+  approveExam: async (examId) => {
+    const sessionId = localStorage.getItem('sessionId');
+    if (!sessionId) {
+      throw new Error('Authentication required');
+    }
+    
+    try {
+      const response = await apiRequest(EndPOINTS.examApprove(examId), null, {
+        headers: {
+          Authorization: sessionId,
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      return { data: response };
+    } catch (error) {
+      console.error('Error approving exam:', error);
+      throw error;
+    }
   }
 };
 

@@ -274,6 +274,23 @@ useEffect(() => {
           </ProtectedAdminRoute>
         } />
         
+        {/* Add routes for exam questions management */}
+        <Route path="/exam/:examId/questions" element={
+          <ProtectedAdminRoute>
+            <Layout>
+              <ManageExamQuestions />
+            </Layout>
+          </ProtectedAdminRoute>
+        } />
+        
+        <Route path="/exam/:examId/add-question" element={
+          <ProtectedAdminRoute>
+            <Layout>
+              <QuestionForm />
+            </Layout>
+          </ProtectedAdminRoute>
+        } />
+        
         {/* Admin Exam History route */}
         <Route path="/admin/exam-history" element={
           <ProtectedAdminRoute>
