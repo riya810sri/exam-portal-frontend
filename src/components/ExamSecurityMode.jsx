@@ -648,8 +648,56 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       // Windows Run dialog
       (event.metaKey && (event.key === 'R' || event.key === 'r'))
     );
+    
+    // LAYER 5: NEW TAB AND WINDOW DETECTION - NEW
+    const isNewTabAttempt = (
+      // Common new tab shortcuts
+      (event.ctrlKey && event.key === 't') ||
+      (event.ctrlKey && event.key === 'T') ||
+      (event.ctrlKey && event.shiftKey && event.key === 't') ||
+      (event.ctrlKey && event.shiftKey && event.key === 'T') ||
+      
+      // New window shortcuts
+      (event.ctrlKey && event.key === 'n') ||
+      (event.ctrlKey && event.key === 'N') ||
+      (event.shiftKey && event.ctrlKey && event.key === 'n') ||
+      (event.shiftKey && event.ctrlKey && event.key === 'N') ||
+      
+      // Private/Incognito window shortcuts
+      (event.ctrlKey && event.shiftKey && event.key === 'p') ||
+      (event.ctrlKey && event.shiftKey && event.key === 'P') ||
+      (event.ctrlKey && event.shiftKey && event.key === 'n') ||
+      (event.ctrlKey && event.shiftKey && event.key === 'N')
+    );
 
-    // LAYER 5: ADVANCED PATTERN DETECTION
+    // LAYER 6: SUSPICIOUS KEY COMBINATIONS - NEW
+    const isSuspiciousKeyCombination = (
+      // Browser bookmarks
+      (event.ctrlKey && event.key === 'd') ||
+      (event.ctrlKey && event.key === 'D') ||
+      
+      // Browser downloads
+      (event.ctrlKey && event.key === 'j') ||
+      (event.ctrlKey && event.key === 'J') ||
+      
+      // Address bar focus
+      (event.ctrlKey && event.key === 'l') ||
+      (event.ctrlKey && event.key === 'L') ||
+      event.key === 'F6' ||
+      (event.altKey && event.key === 'd') ||
+      
+      // Reopening closed tabs
+      (event.ctrlKey && event.shiftKey && event.key === 't') ||
+      (event.ctrlKey && event.shiftKey && event.key === 'T') ||
+      
+      // Zoom controls (can be used to take screenshots of smaller areas)
+      (event.ctrlKey && event.key === '+') ||
+      (event.ctrlKey && event.key === '-') ||
+      (event.ctrlKey && event.key === '=') ||
+      (event.ctrlKey && event.key === '0')
+    );
+
+    // LAYER 7: ADVANCED PATTERN DETECTION
     const now = Date.now();
     if (!window.keyPressHistory) window.keyPressHistory = [];
     
@@ -674,21 +722,56 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       (event.keyCode === 0 && event.key === 'Unidentified') ||
       (event.location === 0 && event.key.length === 1 && event.keyCode === 0)
     );
-
-    // COMPREHENSIVE SCREENSHOT DETECTION
-    if (isDirectScreenshot || isFunctionKeyCombo || isBrowserSpecificScreenshot || 
-        isSystemLevelCapture || isRapidSequence || isLikelyFnCombo) {
+    
+    // LAYER 8: KEYBOARD PATTERN ANALYSIS - NEW
+    const detectSuspiciousKeyboardPattern = () => {
+      if (window.keyPressHistory.length < 3) return false;
       
+      // Check for repeated same key (might be automating)
+      const lastThreeKeys = window.keyPressHistory.slice(-3);
+      const allSameKey = lastThreeKeys.every(k => k.key === lastThreeKeys[0].key);
+      
+      // Check for extremely fast typing (bot-like)
+      const lastFiveKeys = window.keyPressHistory.slice(-5);
+      if (lastFiveKeys.length >= 5) {
+        const timeSpan = lastFiveKeys[4].timestamp - lastFiveKeys[0].timestamp;
+        const isAbnormallyFast = timeSpan < 200; // Less than 200ms for 5 keys
+        if (isAbnormallyFast) return true;
+      }
+      
+      return allSameKey;
+    };
+
+    // COMPREHENSIVE SECURITY VIOLATION DETECTION
+    if (
+      isDirectScreenshot || 
+      isFunctionKeyCombo || 
+      isBrowserSpecificScreenshot || 
+      isSystemLevelCapture || 
+      isRapidSequence || 
+      isLikelyFnCombo ||
+      isNewTabAttempt ||
+      isSuspiciousKeyCombination ||
+      detectSuspiciousKeyboardPattern()
+    ) {
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
       
-      console.log('[ExamSecurityMode] SCREENSHOT ATTEMPT BLOCKED:', {
-        type: isDirectScreenshot ? 'DIRECT' : 
-              isFunctionKeyCombo ? 'FUNCTION_KEY' : 
-              isBrowserSpecificScreenshot ? 'BROWSER_SPECIFIC' : 
-              isSystemLevelCapture ? 'SYSTEM_LEVEL' :
-              isRapidSequence ? 'RAPID_SEQUENCE' : 'FN_COMBO',
+      // Determine the violation type for reporting
+      let violationType = 'UNKNOWN';
+      if (isDirectScreenshot) violationType = 'DIRECT_SCREENSHOT';
+      else if (isFunctionKeyCombo) violationType = 'FUNCTION_KEY';
+      else if (isBrowserSpecificScreenshot) violationType = 'BROWSER_SPECIFIC';
+      else if (isSystemLevelCapture) violationType = 'SYSTEM_LEVEL';
+      else if (isNewTabAttempt) violationType = 'NEW_TAB_ATTEMPT';
+      else if (isSuspiciousKeyCombination) violationType = 'SUSPICIOUS_KEY_COMBO';
+      else if (isRapidSequence) violationType = 'RAPID_SEQUENCE';
+      else if (detectSuspiciousKeyboardPattern()) violationType = 'SUSPICIOUS_PATTERN';
+      else violationType = 'FN_COMBO';
+      
+      console.log('[ExamSecurityMode] SECURITY VIOLATION BLOCKED:', {
+        type: violationType,
         key: event.key,
         keyCode: event.keyCode,
         modifiers: {
@@ -696,37 +779,68 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
           alt: event.altKey,
           shift: event.shiftKey,
           meta: event.metaKey
-        },
-        suspiciousPattern: isRapidSequence ? 'RAPID_KEYS' : 'NORMAL'
+        }
       });
       
-      // Apply blank screen protection for screenshot attempts
-      const blankDuration = isDirectScreenshot ? 3000 : 
-                           isFunctionKeyCombo ? 2500 : 
-                           isSystemLevelCapture ? 4000 : 2000;
+      // Send security event to server
+      sendSecurityEvent('KEYBOARD_SECURITY_VIOLATION', {
+        violationType,
+        key: event.key,
+        keyCode: event.keyCode,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        metaKey: event.metaKey,
+        timestamp: new Date().toISOString()
+      });
       
-      applyBlankScreen(blankDuration, 'screenshot');
+      // Apply security measures based on violation type
+      if (isDirectScreenshot || isSystemLevelCapture) {
+        // Apply blank screen for direct screenshot attempts
+        applyBlankScreen(4000, violationType);
+        applyBlurEffect(70, violationType);
+      } else if (isNewTabAttempt) {
+        // Apply severe warning for new tab attempts
+        applyBlurEffect(60, 'new-tab-attempt');
+        enqueueSnackbar('🚫 NEW TAB ATTEMPT BLOCKED! Opening new tabs is prohibited during exam.', {
+          variant: 'error',
+          anchorOrigin: {
+            vertical: 'top',
+            horizontal: 'center',
+          },
+          autoHideDuration: 6000
+        });
+      } else {
+        // Apply standard security measures for other violations
+        applyBlurEffect(40, violationType);
+      }
       
-      // Also apply blur effect as secondary protection
-      const blurLevel = isDirectScreenshot ? 70 : 
-                       isFunctionKeyCombo ? 60 : 
-                       isSystemLevelCapture ? 80 : 50;
+      // Show appropriate warning based on violation type
+      let warningMessage = '🚫 This action is not allowed during the exam.';
+      let severity = 'warning';
       
-      applyBlurEffect(blurLevel, 'screenshot');
+      if (isDirectScreenshot || isSystemLevelCapture) {
+        warningMessage = '🚫 SCREENSHOT ATTEMPT BLOCKED! This action is strictly prohibited.';
+        severity = 'error';
+      } else if (isNewTabAttempt) {
+        warningMessage = '🚫 NEW TAB ATTEMPT BLOCKED! Opening new tabs is prohibited.';
+        severity = 'error';
+      } else if (isSuspiciousKeyCombination) {
+        warningMessage = '⚠️ Suspicious keyboard activity detected! This will be reported.';
+        severity = 'warning';
+      }
       
-      // Show stern warning
-      enqueueSnackbar('🚫 SCREENSHOT BLOCKED! This action is strictly prohibited during the exam.', {
-        variant: 'error',
+      enqueueSnackbar(warningMessage, {
+        variant: severity,
         anchorOrigin: {
           vertical: 'top',
           horizontal: 'center',
         },
-        autoHideDuration: 8000,
-        persist: true
+        autoHideDuration: 5000
       });
       
-      // Additional security notification for severe violations
-      if (isDirectScreenshot || isSystemLevelCapture) {
+      // For severe violations, send an additional warning
+      if (isDirectScreenshot || isSystemLevelCapture || isNewTabAttempt) {
         setTimeout(() => {
           enqueueSnackbar('⚠️ SEVERE SECURITY VIOLATION LOGGED! Repeated attempts may result in exam termination.', {
             variant: 'error',
@@ -734,14 +848,15 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
               vertical: 'bottom',
               horizontal: 'center',
             },
-            autoHideDuration: 12000
+            autoHideDuration: 8000
           });
         }, 1000);
       }
       
       // Remove blur after appropriate time based on violation severity
-      const blurDuration = isDirectScreenshot || isSystemLevelCapture ? 8000 : 5000;
-      setTimeout(() => removeBlurEffect('screenshot'), blurDuration);
+      const blurDuration = isDirectScreenshot || isSystemLevelCapture || isNewTabAttempt ? 8000 : 5000;
+      setTimeout(() => removeBlurEffect(violationType), blurDuration);
+      
       return;
     }
 
@@ -779,7 +894,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
 
     // Track the last key pressed
     window.lastKeyPressed = event.key;
-  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar, applyBlurEffect, removeBlurEffect]);
+  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar, applyBlurEffect, removeBlurEffect, applyBlankScreen, sendSecurityEvent]);
 
   // Enhanced clipboard monitoring for screenshot detection
   const monitorClipboard = useCallback(async () => {
@@ -831,6 +946,11 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       event.preventDefault();
       event.stopPropagation();
       
+      sendSecurityEvent('MOUSE_VIOLATION', {
+        type: 'MIDDLE_CLICK',
+        timestamp: new Date().toISOString()
+      });
+      
       enqueueSnackbar('Middle mouse button is disabled during exam', {
         variant: 'warning',
         anchorOrigin: {
@@ -844,10 +964,31 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     // Detect rapid clicking patterns (potential automation)
     const now = Date.now();
     if (!window.lastClickTime) window.lastClickTime = 0;
+    if (!window.clickHistory) window.clickHistory = [];
     
+    // Track click history for pattern analysis
+    window.clickHistory.push({
+      x: event.clientX,
+      y: event.clientY,
+      button: event.button,
+      timestamp: now
+    });
+    
+    // Keep only the last 10 clicks
+    if (window.clickHistory.length > 10) {
+      window.clickHistory = window.clickHistory.slice(-10);
+    }
+    
+    // Check for suspicious rapid clicking
     if (now - window.lastClickTime < 100) { // Less than 100ms between clicks
       event.preventDefault();
       applyBlurEffect(20, 'rapid-clicking');
+      
+      sendSecurityEvent('MOUSE_VIOLATION', {
+        type: 'RAPID_CLICKING',
+        interval: now - window.lastClickTime,
+        timestamp: new Date().toISOString()
+      });
       
       enqueueSnackbar('⚠️ Suspicious clicking pattern detected', {
         variant: 'warning',
@@ -861,8 +1002,179 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       setTimeout(() => removeBlurEffect('rapid-clicking'), 3000);
     }
     
+    // Check for perfect precision clicking (bot-like behavior)
+    if (window.clickHistory.length >= 3) {
+      const lastThreeClicks = window.clickHistory.slice(-3);
+      
+      // Check if clicks are exactly the same position (impossible for humans)
+      const samePosition = lastThreeClicks.every(click => 
+        click.x === lastThreeClicks[0].x && click.y === lastThreeClicks[0].y
+      );
+      
+      if (samePosition) {
+        event.preventDefault();
+        applyBlurEffect(40, 'bot-clicking');
+        
+        sendSecurityEvent('MOUSE_VIOLATION', {
+          type: 'BOT_CLICKING',
+          pattern: 'EXACT_SAME_POSITION',
+          position: { x: lastThreeClicks[0].x, y: lastThreeClicks[0].y },
+          timestamp: new Date().toISOString()
+        });
+        
+        enqueueSnackbar('🚫 Automated clicking detected! This activity will be reported.', {
+          variant: 'error',
+          anchorOrigin: {
+            vertical: 'top',
+            horizontal: 'center',
+          },
+          autoHideDuration: 6000
+        });
+        
+        setTimeout(() => removeBlurEffect('bot-clicking'), 4000);
+      }
+      
+      // Check for perfectly timed clicks (suspicious automation)
+      const timeDiffs = [];
+      for (let i = 1; i < lastThreeClicks.length; i++) {
+        timeDiffs.push(lastThreeClicks[i].timestamp - lastThreeClicks[i-1].timestamp);
+      }
+      
+      // Check if time differences are too similar (bot-like precision)
+      if (timeDiffs.length >= 2 && Math.abs(timeDiffs[0] - timeDiffs[1]) < 5) { // Within 5ms precision
+        event.preventDefault();
+        applyBlurEffect(30, 'automated-clicking');
+        
+        sendSecurityEvent('MOUSE_VIOLATION', {
+          type: 'AUTOMATED_CLICKING',
+          pattern: 'PRECISE_TIMING',
+          timeDiffs: timeDiffs,
+          timestamp: new Date().toISOString()
+        });
+        
+        enqueueSnackbar('⚠️ Suspicious click pattern detected. Please click naturally.', {
+          variant: 'warning',
+          anchorOrigin: {
+            vertical: 'top',
+            horizontal: 'center',
+          },
+          autoHideDuration: 5000
+        });
+        
+        setTimeout(() => removeBlurEffect('automated-clicking'), 3500);
+      }
+    }
+    
     window.lastClickTime = now;
-  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar, applyBlurEffect, removeBlurEffect]);
+  }, [isActive, isAdmin, isExamSubmitted, enqueueSnackbar, applyBlurEffect, removeBlurEffect, sendSecurityEvent]);
+
+  // Track mouse movement for suspicious patterns
+  const handleMouseMove = useCallback((event) => {
+    if (!isActive || isAdmin || isExamSubmitted) return;
+    
+    const now = Date.now();
+    if (!window.mouseMoveHistory) window.mouseMoveHistory = [];
+    
+    // Only record every 100ms to avoid excessive data
+    if (!window.lastMouseMoveTime || now - window.lastMouseMoveTime > 100) {
+      window.mouseMoveHistory.push({
+        x: event.clientX,
+        y: event.clientY,
+        timestamp: now
+      });
+      
+      // Keep only the last 20 moves
+      if (window.mouseMoveHistory.length > 20) {
+        window.mouseMoveHistory = window.mouseMoveHistory.slice(-20);
+      }
+      
+      window.lastMouseMoveTime = now;
+    }
+    
+    // Analyze movement patterns (executed at lower frequency)
+    if (!window.lastMouseAnalysisTime || now - window.lastMouseAnalysisTime > 2000) {
+      window.lastMouseAnalysisTime = now;
+      
+      // Skip if not enough data
+      if (window.mouseMoveHistory.length < 10) return;
+      
+      const moves = window.mouseMoveHistory;
+      
+      // Check for perfectly straight lines (bot-like movement)
+      let perfectlyLinear = true;
+      if (moves.length >= 6) {
+        const recentMoves = moves.slice(-6);
+        
+        // Calculate slopes between consecutive points
+        const slopes = [];
+        for (let i = 1; i < recentMoves.length; i++) {
+          const dx = recentMoves[i].x - recentMoves[i-1].x;
+          const dy = recentMoves[i].y - recentMoves[i-1].y;
+          
+          // Avoid division by zero
+          if (dx !== 0) {
+            slopes.push(dy / dx);
+          } else if (dy !== 0) {
+            slopes.push(Infinity * Math.sign(dy));
+          } else {
+            slopes.push(0); // Both dx and dy are 0 (no movement)
+          }
+        }
+        
+        // Check if all slopes are very similar (nearly perfect line)
+        for (let i = 1; i < slopes.length; i++) {
+          if (slopes[i] !== Infinity && slopes[i-1] !== Infinity) {
+            if (Math.abs(slopes[i] - slopes[i-1]) > 0.01) {
+              perfectlyLinear = false;
+              break;
+            }
+          } else if (slopes[i] !== slopes[i-1]) {
+            perfectlyLinear = false;
+            break;
+          }
+        }
+        
+        // Check for perfectly equidistant movements (bot-like)
+        const distances = [];
+        for (let i = 1; i < recentMoves.length; i++) {
+          const dx = recentMoves[i].x - recentMoves[i-1].x;
+          const dy = recentMoves[i].y - recentMoves[i-1].y;
+          distances.push(Math.sqrt(dx*dx + dy*dy));
+        }
+        
+        let perfectlyEquidistant = true;
+        for (let i = 1; i < distances.length; i++) {
+          if (Math.abs(distances[i] - distances[i-1]) > 0.5) {
+            perfectlyEquidistant = false;
+            break;
+          }
+        }
+        
+        if ((perfectlyLinear && distances[0] > 5) || perfectlyEquidistant) {
+          console.log('[ExamSecurityMode] Suspicious mouse movement detected: too perfect');
+          
+          sendSecurityEvent('MOUSE_VIOLATION', {
+            type: 'SUSPICIOUS_MOVEMENT',
+            pattern: perfectlyLinear ? 'PERFECTLY_LINEAR' : 'PERFECTLY_EQUIDISTANT',
+            timestamp: new Date().toISOString()
+          });
+          
+          applyBlurEffect(15, 'suspicious-movement');
+          
+          enqueueSnackbar('⚠️ Unusual mouse movement detected. Please move naturally.', {
+            variant: 'warning',
+            anchorOrigin: {
+              vertical: 'top',
+              horizontal: 'center',
+            },
+            autoHideDuration: 4000
+          });
+          
+          setTimeout(() => removeBlurEffect('suspicious-movement'), 2000);
+        }
+      }
+    }
+  }, [isActive, isAdmin, isExamSubmitted, applyBlurEffect, removeBlurEffect, enqueueSnackbar, sendSecurityEvent]);
 
   // Block text selection and drag operations
   const handleSelectStart = useCallback((event) => {
@@ -1044,10 +1356,116 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     const handleVisibilityChange = () => {
       if (document.hidden) {
         console.log('[ExamSecurityMode] Page became hidden - applying blur effect');
+        
+        // Record when the page became hidden
+        window.tabHiddenTime = Date.now();
+        
+        // Apply blur effect
         applyBlurEffect(18, 'visibility');
+        
+        // Send security event
+        sendSecurityEvent('TAB_SWITCH', {
+          action: 'TAB_HIDDEN',
+          timestamp: new Date().toISOString()
+        });
+        
+        // Warn user immediately
+        enqueueSnackbar('⚠️ Leaving the exam tab is prohibited! Return immediately.', {
+          variant: 'error',
+          anchorOrigin: {
+            vertical: 'top',
+            horizontal: 'center',
+          },
+          autoHideDuration: 5000
+        });
+        
+        // Set a timer to check if tab remains hidden too long
+        window.tabHiddenTimer = setTimeout(() => {
+          if (document.hidden && window.tabHiddenTime) {
+            const hiddenDuration = Date.now() - window.tabHiddenTime;
+            
+            // If tab has been hidden for more than 5 seconds, take more severe action
+            if (hiddenDuration > 5000) {
+              console.log('[ExamSecurityMode] Tab hidden for extended period:', hiddenDuration);
+              
+              // Send severe violation event
+              sendSecurityEvent('SEVERE_TAB_VIOLATION', {
+                action: 'EXTENDED_HIDDEN',
+                duration: hiddenDuration,
+                timestamp: new Date().toISOString()
+              });
+              
+              // Show severe warning when they return
+              window.severeTabViolation = true;
+            }
+          }
+        }, 5000);
+        
       } else {
         console.log('[ExamSecurityMode] Page became visible - removing blur effect');
+        
+        // Calculate how long the tab was hidden
+        let hiddenDuration = 0;
+        if (window.tabHiddenTime) {
+          hiddenDuration = Date.now() - window.tabHiddenTime;
+          window.tabHiddenTime = null;
+        }
+        
+        // Clear the tab hidden timer
+        if (window.tabHiddenTimer) {
+          clearTimeout(window.tabHiddenTimer);
+          window.tabHiddenTimer = null;
+        }
+        
+        // Remove blur effect
         removeBlurEffect('visibility');
+        
+        // Send tab return event
+        sendSecurityEvent('TAB_SWITCH', {
+          action: 'TAB_VISIBLE',
+          hiddenDuration,
+          timestamp: new Date().toISOString()
+        });
+        
+        // Show appropriate message based on how long they were gone
+        if (window.severeTabViolation) {
+          window.severeTabViolation = false;
+          
+          // Severe warning for extended absence
+          enqueueSnackbar('🚫 SEVERE SECURITY VIOLATION! Extended absence from exam tab has been recorded.', {
+            variant: 'error',
+            anchorOrigin: {
+              vertical: 'center',
+              horizontal: 'center',
+            },
+            autoHideDuration: 10000
+          });
+          
+          // Apply more intense blur effect to emphasize the violation
+          applyBlurEffect(40, 'extended-absence');
+          setTimeout(() => removeBlurEffect('extended-absence'), 6000);
+          
+        } else if (hiddenDuration > 2000) {
+          // Standard warning for shorter absence
+          enqueueSnackbar('⚠️ Tab switching detected! This activity has been logged.', {
+            variant: 'warning',
+            anchorOrigin: {
+              vertical: 'top',
+              horizontal: 'center',
+            },
+            autoHideDuration: 4000
+          });
+        } else {
+          // Brief acknowledgment for quick return
+          enqueueSnackbar('Welcome back to the exam', {
+            variant: 'success',
+            anchorOrigin: {
+              vertical: 'top',
+              horizontal: 'center',
+            },
+            autoHideDuration: 2000
+          });
+        }
       }
     };
     
@@ -1227,6 +1645,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     // Mouse and touch events
     document.addEventListener('contextmenu', handleContextMenu, true);
     document.addEventListener('mousedown', handleMouseDown, true);
+    document.addEventListener('mousemove', handleMouseMove, true);
     document.addEventListener('selectstart', handleSelectStart, true);
     document.addEventListener('dragstart', handleDragStart, true);
     document.addEventListener('drop', handleDragStart, true);
@@ -1250,20 +1669,6 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         e.preventDefault();
         e.returnValue = 'Are you sure you want to leave the exam?';
         return 'Are you sure you want to leave the exam?';
-      }
-    });
-    
-    // Advanced screenshot blocking using Page Visibility API
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && isActive && !isAdmin && !isExamSubmitted) {
-        console.log('[ExamSecurityMode] Page hidden - potential screenshot app usage');
-        applyBlurEffect(25, 'page-hidden');
-        
-        setTimeout(() => {
-          if (!document.hidden) {
-            removeBlurEffect('page-hidden');
-          }
-        }, 2000);
       }
     });
     
@@ -1304,7 +1709,6 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     document.head.appendChild(styleElement);
     
     // Automatically enter fullscreen mode when exam starts
-    // This will bypass the fullscreen dialog and immediately go fullscreen
     if (!checkFullScreenState() && !fullScreenError && !fullscreenAttempted.current) {
       fullscreenAttempted.current = true;
       // Directly request fullscreen mode
@@ -1365,6 +1769,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       // Remove mouse and touch event listeners
       document.removeEventListener('contextmenu', handleContextMenu, true);
       document.removeEventListener('mousedown', handleMouseDown, true);
+      document.removeEventListener('mousemove', handleMouseMove, true);
       document.removeEventListener('selectstart', handleSelectStart, true);
       document.removeEventListener('dragstart', handleDragStart, true);
       document.removeEventListener('drop', handleDragStart, true);

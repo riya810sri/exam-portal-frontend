@@ -130,7 +130,10 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
 
     const requestFullScreen = async () => {
       try {
+        console.log('Requesting fullscreen mode for exam');
         const element = document.documentElement;
+        
+        // Try all possible fullscreen methods
         if (element.requestFullscreen) {
           await element.requestFullscreen();
         } else if (element.mozRequestFullScreen) {
@@ -140,6 +143,44 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
         } else if (element.msRequestFullscreen) {
           await element.msRequestFullscreen();
         }
+        
+        // Check if fullscreen was actually enabled
+        setTimeout(() => {
+          const isFullScreen = !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+          );
+          
+          if (isFullScreen) {
+            console.log('Successfully entered fullscreen mode');
+            enqueueSnackbar('Exam started in fullscreen mode for security purposes', {
+              variant: 'info',
+              anchorOrigin: { vertical: 'top', horizontal: 'center' }
+            });
+          } else {
+            console.warn('Failed to enter fullscreen automatically, showing prompt');
+            // Show a prompt for user interaction
+            const userPrompt = window.confirm(
+              'For security purposes, this exam must be taken in fullscreen mode. Click OK to enter fullscreen.'
+            );
+            
+            if (userPrompt) {
+              // Retry with user interaction
+              if (element.requestFullscreen) {
+                element.requestFullscreen();
+              } else if (element.mozRequestFullScreen) {
+                element.mozRequestFullScreen();
+              } else if (element.webkitRequestFullscreen) {
+                element.webkitRequestFullscreen();
+              } else if (element.msRequestFullscreen) {
+                element.msRequestFullscreen();
+              }
+            }
+          }
+        }, 500);
+        
         activateSecurityMode();
       } catch (error) {
         console.error('Failed to enter full-screen mode:', error);
@@ -243,7 +284,15 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
       
       if (!isAdmin) {
         deactivateSecurityMode();
+        
+        // Exit fullscreen mode
         try {
+          console.log('Exiting fullscreen mode after exam completion');
+          
+          // Trigger the flag for controlled fullscreen exit
+          window.autoExitFullScreenTriggered = true;
+          
+          // Try all possible exit methods
           if (document.exitFullscreen) {
             await document.exitFullscreen();
           } else if (document.webkitExitFullscreen) {
@@ -253,6 +302,41 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
           } else if (document.msExitFullscreen) {
             await document.msExitFullscreen();
           }
+          
+          // Verify exit was successful
+          setTimeout(() => {
+            const isStillFullscreen = !!(
+              document.fullscreenElement ||
+              document.webkitFullscreenElement ||
+              document.mozFullScreenElement ||
+              document.msFullscreenElement
+            );
+            
+            if (isStillFullscreen) {
+              console.warn('Failed to exit fullscreen automatically, trying alternative method');
+              // Force the body element to lose focus which can help exit fullscreen
+              if (document.body) {
+                document.body.blur();
+              }
+              
+              // Try again
+              if (document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+              } else if (document.webkitExitFullscreen) {
+                document.webkitExitFullscreen();
+              } else if (document.mozCancelFullScreen) {
+                document.mozCancelFullScreen();
+              } else if (document.msExitFullscreen) {
+                document.msExitFullscreen();
+              }
+            }
+          }, 300);
+          
+          // Dispatch exam submitted event
+          document.dispatchEvent(new CustomEvent('examSubmitted', { 
+            detail: { submitted: true }
+          }));
+          
         } catch (error) {
           console.error('Error exiting full-screen:', error);
         }
@@ -340,6 +424,36 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
 
   // Render exam result view
   if (examResult) {
+    // Exit fullscreen when showing exam results
+    useEffect(() => {
+      const exitFullScreen = async () => {
+        if (!isAdmin) {
+          try {
+            if (document.exitFullscreen) {
+              await document.exitFullscreen();
+            } else if (document.webkitExitFullscreen) {
+              await document.webkitExitFullscreen();
+            } else if (document.mozCancelFullScreen) {
+              await document.mozCancelFullScreen();
+            } else if (document.msExitFullscreen) {
+              await document.msExitFullscreen();
+            }
+            console.log('Exited fullscreen mode after showing results');
+            
+            // Dispatch exam submitted event to notify other components
+            document.dispatchEvent(new CustomEvent('examSubmitted', { 
+              detail: { submitted: true }
+            }));
+            
+          } catch (error) {
+            console.error('Error exiting full-screen in results view:', error);
+          }
+        }
+      };
+      
+      exitFullScreen();
+    }, [isAdmin]);
+    
     return (
       <Container maxWidth="md" sx={{ mt: 4, mb: 4 }}>
         <Paper elevation={3} sx={{ p: 4 }}>
