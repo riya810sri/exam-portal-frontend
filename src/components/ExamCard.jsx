@@ -70,6 +70,7 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const totalQuestions = useMemo(() => {
     console.log('ExamCard - Calculating totalQuestions for exam:', exam.title || 'Unknown');
     
+    // First check for the new API format
     if (typeof exam.totalQuestions === 'number') {
       console.log('ExamCard - Using direct totalQuestions property:', exam.totalQuestions);
       return exam.totalQuestions;
@@ -80,6 +81,13 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       return exam.questionCount;
     }
     
+    // Check for userStatus which might contain question count
+    if (exam.userStatus && typeof exam.userStatus.totalQuestions === 'number') {
+      console.log('ExamCard - Using userStatus.totalQuestions:', exam.userStatus.totalQuestions);
+      return exam.userStatus.totalQuestions;
+    }
+    
+    // Fall back to older formats
     const mcqsCount = exam.sections?.mcqs?.length || 0;
     const shortAnswersCount = exam.sections?.shortAnswers?.length || 0;
     if (mcqsCount > 0 || shortAnswersCount > 0) {
@@ -107,6 +115,43 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
 
       setLoadingAttempts(true);
       try {
+        // Check if exam already has userStatus data from the new API format
+        if (exam.userStatus) {
+          console.log('ExamCard - Using userStatus data from exam object:', exam.userStatus);
+          
+          // Set attempt count from userStatus
+          if (exam.userStatus.attemptCount !== undefined) {
+            setAttemptCount(exam.userStatus.attemptCount);
+          }
+          
+          // Set max attempts reached
+          if (exam.userStatus.canAttempt === false && exam.userStatus.remainingAttempts === 0) {
+            setMaxAttemptsReached(true);
+          } else {
+            setMaxAttemptsReached(false);
+          }
+          
+          // Set exam passed status
+          if (exam.userStatus.bestPercentage) {
+            const percentage = parseFloat(exam.userStatus.bestPercentage);
+            if (percentage >= 60) { // Assuming 60% is passing
+              setExamPassed(true);
+            }
+          }
+          
+          // Set best score and percentage
+          if (exam.userStatus.bestScore !== undefined) {
+            setBestScore(exam.userStatus.bestScore);
+          }
+          if (exam.userStatus.bestPercentage !== undefined) {
+            setBestPercentage(exam.userStatus.bestPercentage);
+          }
+          
+          setLoadingAttempts(false);
+          return;
+        }
+        
+        // Fall back to the old API call if userStatus is not available
         const response = await apiRequest(EndPOINTS.examAttempts(exam._id), null, {
           headers: {
             Authorization: sessionId
@@ -148,7 +193,7 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
     };
 
     fetchAttemptCount();
-  }, [exam._id, sessionId]);
+  }, [exam._id, sessionId, exam.userStatus]);
 
   useEffect(() => {
     const userData = localStorage.getItem('user');
