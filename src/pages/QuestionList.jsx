@@ -227,7 +227,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     console.log(`🎯 [NAVIGATION] Navigating to question ${targetIndex + 1}`);
     
     // If we have questions and the target index is within current questions array
-    if (questions.length > 1 && targetIndex < questions.length) {
+    if (questions.length > 0 && targetIndex < questions.length) {
       console.log(`🎯 [NAVIGATION] Using local navigation to index ${targetIndex}`);
       setCurrentIndexAndScroll(targetIndex);
       return;
@@ -249,16 +249,34 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
           // Update the questions array with the new question
           const newQuestion = {
             ...response.data.question,
-            type: "MCQ"
+            type: response.data.question.type || "MCQ"
           };
           
-          setQuestions([newQuestion]);
-          setCurrentIndex(0); // Since we only have one question in the array, index is 0
+          // Check if we already have this question in our array
+          const existingIndex = questions.findIndex(q => q._id === newQuestion._id);
           
-          // But visually we want to show we're at the target index
-          // This is handled by the sidebar which shows targetIndex + 1
-          
-          scrollToQuestion(0);
+          if (existingIndex >= 0) {
+            // Update existing question
+            const updatedQuestions = [...questions];
+            updatedQuestions[existingIndex] = newQuestion;
+            setQuestions(updatedQuestions);
+            setCurrentIndexAndScroll(existingIndex);
+          } else {
+            // Add new question to the array
+            setQuestions(prevQuestions => {
+              const updatedQuestions = [...prevQuestions];
+              // If targetIndex is beyond current array length, add at the end
+              if (targetIndex >= updatedQuestions.length) {
+                updatedQuestions.push(newQuestion);
+                setCurrentIndexAndScroll(updatedQuestions.length - 1);
+              } else {
+                // Insert at the correct position
+                updatedQuestions[targetIndex] = newQuestion;
+                setCurrentIndexAndScroll(targetIndex);
+              }
+              return updatedQuestions;
+            });
+          }
         } else {
           console.error('🚫 [NAVIGATION] Failed to fetch question:', response);
           alert('Failed to load question. Please try again.');
@@ -274,7 +292,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       console.log(`🎯 [NAVIGATION] Fallback to local navigation for index ${targetIndex}`);
       setCurrentIndexAndScroll(targetIndex);
     }
-  }, [questions, totalQuestions, examId, setCurrentIndexAndScroll, scrollToQuestion]);
+  }, [questions, totalQuestions, examId, setCurrentIndexAndScroll]);
 
   // Handle "Remind Me" functionality
   const handleRemindMe = useCallback(() => {
@@ -336,6 +354,8 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
 
   // Get question status for color-coding
   const getQuestionStatus = useCallback((questionId) => {
+    if (!questionId) return 'unanswered';
+    
     if (userAnswers[questionId]) {
       return 'answered';
     } else if (remindMeQuestions[questionId]) {
@@ -417,6 +437,15 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       if (result && result.success && result.data) {
         console.log("✅ [ENHANCED] Exam session started successfully:", result.data);
         
+        // Store exam session information in localStorage
+        const examSessionKey = `examSession_${examId}`;
+        localStorage.setItem(examSessionKey, JSON.stringify({
+          active: true,
+          startTime: new Date().toISOString(),
+          examId,
+          isNewAttempt
+        }));
+        
         // If the response includes exam duration, set it
         if (result.data.duration) {
           setTimeLeft(result.data.duration * 60); // Convert to seconds
@@ -426,10 +455,78 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
         // Conflict modal will be shown automatically by the hook
       } else {
         console.log('❌ [ENHANCED] Session initialization failed or was cancelled');
+        
+        // Fallback to direct API call if smart attempt fails
+        try {
+          console.log('🔄 [FALLBACK] Attempting direct exam attend API call');
+          const attendResponse = await apiRequest(
+            EndPOINTS.examAttend(examId),
+            { isNewAttempt },
+            {
+              headers: {
+                'Authorization': sessionId,
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          if (attendResponse) {
+            console.log('✅ [FALLBACK] Direct exam attend successful:', attendResponse);
+            
+            // Store exam session information in localStorage
+            const examSessionKey = `examSession_${examId}`;
+            localStorage.setItem(examSessionKey, JSON.stringify({
+              active: true,
+              startTime: new Date().toISOString(),
+              examId,
+              isNewAttempt
+            }));
+            
+            // If the response includes exam duration, set it
+            if (attendResponse.duration) {
+              setTimeLeft(attendResponse.duration * 60); // Convert to seconds
+            }
+          }
+        } catch (fallbackError) {
+          console.error('❌ [FALLBACK] Direct exam attend failed:', fallbackError);
+        }
       }
     } catch (error) {
       console.error("❌ [ENHANCED] Error starting exam session:", error);
-      alert("Failed to start exam session. Please try again.");
+      
+      // Fallback to direct API call if there's an error
+      try {
+        console.log('🔄 [FALLBACK] Attempting direct exam attend API call after error');
+        const sessionId = localStorage.getItem('sessionId');
+        if (!sessionId) return;
+        
+        const attendResponse = await apiRequest(
+          EndPOINTS.examAttend(examId),
+          { isNewAttempt },
+          {
+            headers: {
+              'Authorization': sessionId,
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+        
+        if (attendResponse) {
+          console.log('✅ [FALLBACK] Direct exam attend successful after error:', attendResponse);
+          
+          // Store exam session information in localStorage
+          const examSessionKey = `examSession_${examId}`;
+          localStorage.setItem(examSessionKey, JSON.stringify({
+            active: true,
+            startTime: new Date().toISOString(),
+            examId,
+            isNewAttempt
+          }));
+        }
+      } catch (fallbackError) {
+        console.error('❌ [FALLBACK] Direct exam attend failed after error:', fallbackError);
+        alert("Failed to start exam session. Please try again.");
+      }
     }
   }, [examId, isNewAttempt, smartAttemptStart]);
 
@@ -447,6 +544,63 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
         return;
       }
 
+      // First try to get all questions at once using the standard endpoint
+      try {
+        console.log('🔄 [STANDARD] Attempting to fetch all questions at once');
+        const standardResponse = await apiRequest(
+          EndPOINTS.examQuestions(examId),
+          null,
+          {
+            headers: {
+              'Authorization': sessionId,
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+        
+        console.log('📊 [STANDARD] Standard endpoint response:', standardResponse);
+        
+        if (standardResponse) {
+          // Process questions from standard endpoint
+          let allQuestions = [];
+          
+          if (standardResponse.sections && standardResponse.sections.mcqs) {
+            allQuestions = standardResponse.sections.mcqs.filter(q => 
+              q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true
+            );
+          } else if (Array.isArray(standardResponse.questions)) {
+            allQuestions = standardResponse.questions.filter(q => 
+              q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true
+            );
+          } else if (Array.isArray(standardResponse)) {
+            allQuestions = standardResponse.filter(q => 
+              q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true
+            );
+          }
+          
+          if (allQuestions.length > 0) {
+            console.log(`✅ [STANDARD] Successfully loaded ${allQuestions.length} questions`);
+            setQuestions(allQuestions);
+            
+            // Set exam title if available
+            if (standardResponse.title) {
+              setExamTitle(standardResponse.title);
+            }
+            
+            // Set exam duration if available
+            if (standardResponse.duration && !isAdmin) {
+              setTimeLeft(standardResponse.duration * 60);
+            }
+            
+            return;
+          }
+        }
+      } catch (standardError) {
+        console.error('❌ [STANDARD] Error fetching from standard endpoint:', standardError);
+        // Continue with enhanced API if standard endpoint fails
+      }
+
+      // If standard endpoint failed or returned no questions, try enhanced API
       let response;
       
       // 🎯 [ENHANCED] Use enhanced API based on attempt type
@@ -502,35 +656,63 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
         // 🆕 [FIX] Handle single-question pagination format from enhanced API
         if (data.question && data.question.options && Array.isArray(data.question.options)) {
           console.log("🎯 [ENHANCED] Found single question with pagination format:", data.question);
-          console.log("🎯 [ENHANCED] Question options:", data.question.options);
-          console.log("🎯 [ENHANCED] Question ID:", data.question._id);
-          console.log("🎯 [ENHANCED] Question text:", data.question.questionText);
           
           // Set exam title from enhanced API response
           if (data.examTitle) {
             setExamTitle(data.examTitle);
           }
           
-          // For enhanced API, we need to handle pagination differently
-          // For now, create a single-question array to maintain compatibility
-          const singleQuestion = {
-            ...data.question,
-            type: "MCQ" // Ensure it's marked as MCQ
-          };
-          
-          setQuestions([singleQuestion]);
-          
-          // Set current index to 0 for single question
-          setCurrentIndex(0);
-          
           // Store pagination info for future navigation
-          if (data.currentPage) {
+          if (data.currentPage && data.totalQuestions) {
             console.log(`📄 [ENHANCED] Pagination info - Page ${data.currentPage} of ${data.totalPages}, Total questions: ${data.totalQuestions}`);
-            // Store total questions count for sidebar generation
-            if (data.totalQuestions) {
-              setTotalQuestions(data.totalQuestions);
-              console.log(`🔢 [ENHANCED] Set totalQuestions to: ${data.totalQuestions}`);
+            setTotalQuestions(data.totalQuestions);
+            
+            // Since we know the total number of questions, fetch all of them
+            const allQuestions = [];
+            
+            // Add the first question we already have
+            allQuestions.push({
+              ...data.question,
+              type: data.question.type || "MCQ"
+            });
+            
+            // Fetch all remaining questions
+            for (let i = 1; i <= data.totalQuestions; i++) {
+              if (i !== data.currentPage) { // Skip the one we already have
+                try {
+                  console.log(`🔄 [ENHANCED] Fetching question ${i} of ${data.totalQuestions}`);
+                  const questionResponse = await EnhancedExamApi.getQuestion(examId, i, sessionId);
+                  
+                  if (questionResponse.success && questionResponse.data && questionResponse.data.question) {
+                    allQuestions.push({
+                      ...questionResponse.data.question,
+                      type: questionResponse.data.question.type || "MCQ"
+                    });
+                  }
+                  
+                  // Small delay to prevent overwhelming the server
+                  await new Promise(resolve => setTimeout(resolve, 200));
+                } catch (error) {
+                  console.error(`❌ [ENHANCED] Error fetching question ${i}:`, error);
+                }
+              }
             }
+            
+            // Sort questions by their page number if available
+            allQuestions.sort((a, b) => {
+              const pageA = a.pageNumber || a.page || 0;
+              const pageB = b.pageNumber || b.page || 0;
+              return pageA - pageB;
+            });
+            
+            console.log(`✅ [ENHANCED] Successfully loaded ${allQuestions.length} questions`);
+            setQuestions(allQuestions);
+          } else {
+            // If we don't have pagination info, just add this single question
+            setQuestions([{
+              ...data.question,
+              type: data.question.type || "MCQ"
+            }]);
           }
           
           return;
@@ -594,7 +776,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
             }
           }
         }
-
+        
         // 🔄 [FALLBACK] If enhanced API didn't return proper questions structure, fallback to original examQuestions endpoint
         console.warn("⚠️ [ENHANCED] Enhanced API didn't return proper questions structure, falling back to original endpoint");
         
@@ -708,6 +890,8 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     if (examId && !isAdmin) {
       startExamSession();
     }
+    
+    // Fetch questions once on component mount
     fetchQuestions();
     
     // If this is a new attempt, make sure we reset any previous answers
@@ -791,6 +975,46 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       setCurrentIndexAndScroll(currentIndex + 1);
     }
   };
+
+  // Handle next question navigation with answer submission
+  const handleNext = async () => {
+    try {
+      const currentQuestion = questions[currentIndex];
+      if (!userAnswers[currentQuestion._id]) {
+        return alert("Please select an answer before proceeding");
+      }
+
+      setLoading(true);
+      
+      // Submit the answer for the current question
+      const success = await submitAnswer(
+        currentQuestion._id,
+        userAnswers[currentQuestion._id]
+      );
+      
+      if (!success) {
+        alert("Failed to submit answer. Please try again.");
+        setLoading(false);
+        return;
+      }
+      
+      // If this is not the last question, move to the next question
+      if (currentIndex < questions.length - 1) {
+        setCurrentIndexAndScroll(currentIndex + 1);
+      } else {
+        // If this is the last question, ask if they want to complete the exam
+        if (window.confirm("Do you want to complete the exam and submit your answers?")) {
+          handleSubmit();
+        }
+      }
+      
+    } catch (error) {
+      console.error("Error submitting answer:", error);
+      alert("Failed to submit answer. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
   
   // Function to submit a single answer
   const submitAnswer = async (questionId, answer) => {
@@ -798,7 +1022,46 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       const sessionId = localStorage.getItem('sessionId');
       
       if (!sessionId) {
+        console.error("No session ID found for answer submission");
+        alert("Authentication required. Please log in again.");
         return false;
+      }
+      
+      // First ensure there is an active exam session
+      try {
+        console.log("Ensuring active exam session before submitting answer");
+        // Check if we need to initialize the session first
+        const examSessionKey = `examSession_${examId}`;
+        const hasActiveSession = localStorage.getItem(examSessionKey);
+        
+        if (!hasActiveSession) {
+          console.log("No active session found, initializing session first");
+          // Initialize the session by calling the attend endpoint
+          const attendResponse = await apiRequest(
+            EndPOINTS.examAttend(examId),
+            { isNewAttempt },
+            {
+              headers: {
+                'Authorization': sessionId,
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          console.log("Session initialization response:", attendResponse);
+          
+          // Store session info in localStorage
+          if (attendResponse) {
+            localStorage.setItem(examSessionKey, JSON.stringify({
+              active: true,
+              startTime: new Date().toISOString(),
+              examId
+            }));
+          }
+        }
+      } catch (sessionError) {
+        console.error("Error ensuring active session:", sessionError);
+        // Continue anyway, the submit might still work
       }
       
       const answerData = {
@@ -830,6 +1093,59 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       return true;
     } catch (error) {
       console.error(`Error submitting answer for question ${questionId}:`, error);
+      
+      if (error.response?.data?.message?.includes("No active exam session found")) {
+        // Try to recover by initializing the session and retrying
+        try {
+          console.log("Attempting to recover from 'No active session' error");
+          
+          const sessionId = localStorage.getItem('sessionId');
+          if (!sessionId) return false;
+          
+          // Initialize the session
+          await apiRequest(
+            EndPOINTS.examAttend(examId),
+            { isNewAttempt },
+            {
+              headers: {
+                'Authorization': sessionId,
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          // Retry the answer submission
+          const retryResponse = await apiRequest(
+            EndPOINTS.answerSubmit(examId),
+            {
+              questionId,
+              selectedAnswer: answer,
+              isNewAttempt: isNewAttempt
+            },
+            {
+              headers: {
+                'Authorization': sessionId,
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          console.log(`Retry answer submission successful for question ${questionId}:`, retryResponse);
+          
+          // Mark this answer as submitted
+          setSubmittedAnswers(prev => ({
+            ...prev,
+            [questionId]: true
+          }));
+          
+          return true;
+        } catch (retryError) {
+          console.error("Recovery attempt failed:", retryError);
+          alert("Failed to submit answer. The exam session may have expired. Please refresh the page and try again.");
+          return false;
+        }
+      }
+      
       return false;
     }
   };
@@ -995,45 +1311,6 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       if (setLoading && !document.hidden) {
         setLoading(false);
       }
-    }
-  };
-
-  const handleNext = async () => {
-    try {
-      const currentQuestion = questions[currentIndex];
-      if (!userAnswers[currentQuestion._id]) {
-        return alert("Please select an answer before proceeding");
-      }
-
-      setLoading(true);
-      
-      // Submit the answer for the current question
-      const success = await submitAnswer(
-        currentQuestion._id,
-        userAnswers[currentQuestion._id]
-      );
-      
-      if (!success) {
-        alert("Failed to submit answer. Please try again.");
-        setLoading(false);
-        return;
-      }
-      
-      // If this is not the last question, move to the next question
-      if (currentIndex < questions.length - 1) {
-        setCurrentIndexAndScroll(currentIndex + 1);
-      } else {
-        // If this is the last question, ask if they want to complete the exam
-        if (window.confirm("Do you want to complete the exam and submit your answers?")) {
-          handleSubmit();
-        }
-      }
-      
-    } catch (error) {
-      console.error("Error submitting answer:", error);
-      alert("Failed to submit answer. Please try again.");
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -1787,11 +2064,11 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                       }}
                       className="question-numbers-scrollable"
                     >
-                      {Array.from({ length: totalQuestions || questions.length }, (_, idx) => (
+                      {questions.map((question, idx) => (
                         <QuestionNumberButton
-                          key={idx}
-                          onClick={() => handleQuestionNavigation(idx)}
-                          status={getQuestionStatus(questions[currentIndex]?._id || '')}
+                          key={question._id || idx}
+                          onClick={() => setCurrentIndexAndScroll(idx)}
+                          status={getQuestionStatus(question._id)}
                           variant={currentIndex === idx ? "contained" : "outlined"}
                           current={currentIndex === idx}
                           data-question-idx={idx}
