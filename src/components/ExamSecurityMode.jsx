@@ -4,6 +4,8 @@ import { Alert, Button, Box, Typography, Dialog, DialogActions, DialogContent, D
 import { Fullscreen } from '@mui/icons-material';
 import { useParams } from 'react-router-dom';
 import examAttendanceApi from '../api/examAttendanceApi';
+import pasteBlocker from '../utils/pasteBlocker';
+import '../utils/noPasteStyles.css';
 
 /**
  * ExamSecurityMode component that handles security features during exam
@@ -872,7 +874,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     if (
       (event.ctrlKey && event.key === 'c') || // Copy
       (event.ctrlKey && event.key === 'x') || // Cut
-      (event.ctrlKey && event.key === 'v') || // Paste
+      // Note: Paste blocking is now handled by comprehensive pasteBlocker
       (event.ctrlKey && event.shiftKey && event.key === 'i') || // Inspect
       event.key === 'F12'
     ) {
@@ -1341,6 +1343,10 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
 
     console.log('[ExamSecurityMode] Setting up security mode event listeners');
     
+    // Activate comprehensive paste blocking
+    console.log('[ExamSecurityMode] Activating paste blocker');
+    pasteBlocker.activate();
+    
     // Window focus/blur handlers for tab switching detection
     const handleWindowFocus = () => {
       console.log('[ExamSecurityMode] Window gained focus');
@@ -1733,6 +1739,10 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     // Cleanup function to remove event listeners and exit fullscreen
     return () => {
       console.log('[ExamSecurityMode] Cleaning up security mode');
+      
+      // Deactivate paste blocker
+      console.log('[ExamSecurityMode] Deactivating paste blocker');
+      pasteBlocker.deactivate();
       
       // Exit full-screen mode if active
       if (checkFullScreenState()) {

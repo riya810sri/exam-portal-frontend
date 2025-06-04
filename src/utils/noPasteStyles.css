@@ -1,0 +1,126 @@
+/* Comprehensive anti-paste styles for exam security */
+/* Prevents all paste-related UI elements from appearing */
+
+/* Hide all context menus and paste options */
+[role="menu"],
+[role="menuitem"],
+.context-menu,
+.contextmenu,
+.MuiMenu-root,
+.MuiMenuItem-root:has([data-paste]),
+.paste-option,
+[data-testid*="paste"],
+[aria-label*="paste" i],
+[title*="paste" i],
+.browser-context-menu {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Disable user selection to prevent copy operations */
+.exam-security-mode,
+.exam-security-mode * {
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+/* Ensure radio buttons and checkboxes remain functional */
+.exam-security-mode input[type="radio"],
+.exam-security-mode input[type="checkbox"],
+.exam-security-mode button,
+.exam-security-mode .MuiRadio-root,
+.exam-security-mode .MuiCheckbox-root {
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+  pointer-events: auto !important;
+}
+
+/* Hide browser's default context menu */
+.exam-security-mode {
+  -webkit-context-menu: none !important;
+  context-menu: none !important;
+}
+
+/* Additional security for Material-UI components */
+.exam-security-mode .MuiFormControlLabel-root,
+.exam-security-mode .MuiRadio-root,
+.exam-security-mode .MuiCheckbox-root,
+.exam-security-mode .MuiButton-root {
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  user-select: none !important;
+}
+
+/* Hide any paste buttons or icons */
+.exam-security-mode [class*="paste" i],
+.exam-security-mode [id*="paste" i] {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+/* Prevent text selection highlighting during exam */
+.exam-security-mode ::selection {
+  background: transparent !important;
+}
+
+.exam-security-mode ::-moz-selection {
+  background: transparent !important;
+}
+
+/* Browser-specific context menu blocking */
+.exam-security-mode::-webkit-context-menu {
+  display: none !important;
+}
+
+/* Additional protection against paste UI elements */
+.exam-security-mode .context-menu-item[data-command="paste"],
+.exam-security-mode .context-menu-item:contains("Paste"),
+.exam-security-mode .menu-item[aria-label*="paste" i] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Prevent drag and drop visual feedback */
+.exam-security-mode * {
+  -webkit-user-drag: none !important;
+  -khtml-user-drag: none !important;
+  -moz-user-drag: none !important;
+  -o-user-drag: none !important;
+  user-drag: none !important;
+}
+
+/* Hide any tooltip or popup that might contain paste options */
+.exam-security-mode .tooltip,
+.exam-security-mode .popup,
+.exam-security-mode .dropdown {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+/* Ensure the exam content remains accessible */
+.exam-security-mode .exam-question,
+.exam-security-mode .exam-options,
+.exam-security-mode .exam-navigation {
+  pointer-events: auto !important;
+  display: block !important;
+  visibility: visible !important;
+}
+
+/* Force hide any browser-generated paste UI */
+.exam-security-mode input::-webkit-context-menu-item,
+.exam-security-mode textarea::-webkit-context-menu-item {
+  display: none !important;
+}
