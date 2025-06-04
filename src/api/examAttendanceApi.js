@@ -61,7 +61,7 @@ const examAttendanceApi = {
   // Start new attempt using dedicated endpoint
   startNewAttempt: async (examId) => {
     try {
-      console.log('Starting new attempt for exam:', examId);
+      console.log('🚀 [FIXED] Starting new attempt for exam:', examId);
       const sessionId = localStorage.getItem('sessionId');
       
       if (!sessionId) {
@@ -72,11 +72,9 @@ const examAttendanceApi = {
       await examAttendanceApi.cancelInProgressAttempt(examId);
       
       // Then use the dedicated endpoint for new attempts
+      console.log('🎯 [FIXED] Calling /new-attempt endpoint ONCE');
       const response = await apiRequest(
-        {
-          url: `${API_BASE_URL}/api/exam-attendance/${examId}/new-attempt`,
-          method: 'GET'
-        },
+        EndPOINTS.examNewAttempt(examId),
         null,
         {
           headers: {
@@ -85,7 +83,7 @@ const examAttendanceApi = {
         }
       );
       
-      console.log('New attempt successfully started:', response);
+      console.log('✅ [FIXED] New attempt successfully started:', response);
       return response;
     } catch (error) {
       console.error('Error starting new attempt:', error);
@@ -185,7 +183,8 @@ const examAttendanceApi = {
         }
       }
       
-      // Construct the endpoint
+      // Construct the endpoint - use attend endpoint for getting questions
+      console.log('📚 [FIXED] Using /attend endpoint for fetching questions (not /new-attempt)');
       const endpoint = {
         url: EndPOINTS.examAttend(examId, pageNumber, 1).url,
         method: EndPOINTS.examAttend(examId, pageNumber, 1).method
@@ -598,11 +597,11 @@ const examAttendanceApi = {
     try {
       // Use the appropriate endpoint based on whether this is a new attempt
       const endpoint = newAttempt 
-        ? `${EndPOINTS.examAttend(examId).url}?newAttempt=true`
-        : EndPOINTS.examAttend(examId).url;
+        ? EndPOINTS.examNewAttempt(examId)
+        : EndPOINTS.examAttend(examId);
       
       const response = await apiRequest(
-        { url: endpoint, method: EndPOINTS.examAttend(examId).method },
+        endpoint,
         null,
         {
           headers: {

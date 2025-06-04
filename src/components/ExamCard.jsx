@@ -38,6 +38,8 @@ import {
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
+import SessionConflictModal from './SessionConflictModal';
+import { useSessionConflict } from '../hooks/useSessionConflict';
 
 const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const navigate = useNavigate();
@@ -57,6 +59,16 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   const user = JSON.parse(localStorage.getItem("user") || '{}');
   const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
   const sessionId = localStorage.getItem("sessionId");
+
+  // Enhanced session conflict management
+  const {
+    conflictState,
+    handleContinueExisting,
+    handleStartNew,
+    handleCancel,
+    smartAttemptStart,
+    isOpen: isConflictModalOpen
+  } = useSessionConflict();
 
   // Helper function to check if an exam is published
   const isExamPublished = (exam) => {
@@ -172,72 +184,38 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
   }, [showDeleteButton, isAdmin, user, exam._id]);
 
   const handleStartExam = async () => {
+    console.log('🧠 [ENHANCED] ExamCard starting smart attempt for exam:', exam._id);
+    
     if (examPassed) {
       setOpenDialog(true);
       return;
     }
 
-    try {
-      setLoadingAttempts(true);
-      console.log("Starting exam with ID:", exam._id);
-      
-      // First attempt to cancel any in-progress attempts to prevent DuplicateKeyError
-      try {
-        const examAttendanceApi = await import('../api/examAttendanceApi').then(module => module.default);
-        await examAttendanceApi.cancelInProgressAttempt(exam._id);
-        console.log("Successfully canceled any in-progress attempts");
-      } catch (cancelError) {
-        console.warn("Attempt to cancel in-progress attempts (non-critical):", cancelError.message);
-        // Continue anyway - the endpoint might be unavailable but we can still try
-      }
-      
-      const response = await apiRequest(EndPOINTS.examAttend(exam._id), null, {
-        headers: {
-          Authorization: sessionId
-        }
-      });
-      
-      console.log("Exam start response:", response);
-
-      if (response && response.userStatus && response.userStatus.hasPassed) {
-        setExamPassed(true);
-      }
-
-      setOpenDialog(true);
-      setIsSecondAttempt(attemptCount === 1);
-    } catch (error) {
-      if (error.message && error.message.includes('403')) {
-        setExamPassed(true);
+    // Use the enhanced smart attempt start
+    await smartAttemptStart(
+      exam._id,
+      exam.title,
+      // On success callback
+      (data) => {
+        console.log('✅ [ENHANCED] Smart attempt successful, showing confirmation dialog');
         setOpenDialog(true);
-      } else if (error.response?.data?.error === 'DuplicateKeyError' || 
-                 (error.response?.data?.message && error.response.data.message.includes("already have an attempt"))) {
-        // If we still get a DuplicateKeyError, try emergency recovery
-        console.error("DuplicateKeyError detected, attempting emergency recovery");
-        try {
-          const examAttendanceApi = await import('../api/examAttendanceApi').then(module => module.default);
-          await examAttendanceApi.cancelInProgressAttempt(exam._id);
-          
-          // Retry after cleanup
-          const retryResponse = await apiRequest(EndPOINTS.examAttend(exam._id), null, {
-            headers: {
-              Authorization: sessionId
-            }
-          });
-          
-          console.log("Exam start retry response:", retryResponse);
+        setIsSecondAttempt(attemptCount === 1);
+      },
+      // On error callback
+      (error) => {
+        console.error('❌ [ENHANCED] Smart attempt failed:', error);
+        
+        if (error?.message?.includes('Maximum attempts')) {
+          setMaxAttemptsReached(true);
+          setOpenAttemptsDialog(true);
+        } else if (error?.message?.includes('403')) {
+          setExamPassed(true);
           setOpenDialog(true);
-          setIsSecondAttempt(attemptCount === 1);
-        } catch (retryError) {
-          console.error('Emergency recovery failed:', retryError);
-          alert("The system detected you already have an exam in progress. Please try again in a few minutes or contact support if the issue persists.");
+        } else {
+          alert(`Error: ${error?.message || 'Failed to start exam'}`);
         }
-      } else {
-        console.error('Error starting exam:', error);
-        alert(`Error: ${error.response?.data?.message || error.message || 'Failed to start exam'}`);
       }
-    } finally {
-      setLoadingAttempts(false);
-    }
+    );
   };
 
   const handleConfirm = async () => {
@@ -247,26 +225,47 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
       return;
     }
 
-    // First cancel all in-progress attempts before navigation
-    try {
-      setLoadingAttempts(true);
-      // Import and use the examAttendanceApi
-      const examAttendanceApi = await import('../api/examAttendanceApi').then(module => module.default);
-      await examAttendanceApi.cancelAllInProgressAttempts();
-      console.log("Successfully canceled all in-progress attempts before navigating to exam");
-    } catch (cancelError) {
-      console.warn("Attempt to cancel in-progress attempts failed:", cancelError.message);
-      // Continue anyway - we'll handle recovery in the exam page if needed
-    } finally {
-      setLoadingAttempts(false);
-    }
-
+    // Navigate directly - the enhanced API will handle session management
     if (isSecondAttempt) {
-      // Use the direct path to trigger the new-attempt endpoint
       navigate(`/attend-exam/${exam._id}?newAttempt=true`);
     } else {
       navigate(`/attend-exam/${exam._id}`);
     }
+  };
+
+  // Enhanced session conflict handlers
+  const handleContinueExistingSession = async () => {
+    console.log('🔄 [ENHANCED] User chose to continue existing session');
+    
+    await handleContinueExisting(
+      // On success
+      (data) => {
+        console.log('✅ [ENHANCED] Continue session successful, navigating to exam');
+        navigate(`/attend-exam/${exam._id}`);
+      },
+      // On error
+      (error) => {
+        console.error('❌ [ENHANCED] Continue session failed:', error);
+        alert(`Failed to continue session: ${error?.message || 'Unknown error'}`);
+      }
+    );
+  };
+
+  const handleStartNewSession = async () => {
+    console.log('🆕 [ENHANCED] User chose to start new session');
+    
+    await handleStartNew(
+      // On success
+      (data) => {
+        console.log('✅ [ENHANCED] New session successful, navigating to exam');
+        navigate(`/attend-exam/${exam._id}?newAttempt=true`);
+      },
+      // On error
+      (error) => {
+        console.error('❌ [ENHANCED] New session failed:', error);
+        alert(`Failed to start new session: ${error?.message || 'Unknown error'}`);
+      }
+    );
   };
 
   const handleClose = () => {
@@ -802,6 +801,17 @@ const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Enhanced Session Conflict Modal */}
+      <SessionConflictModal
+        isOpen={isConflictModalOpen}
+        conflictData={conflictState.conflictData}
+        examTitle={exam.title}
+        onContinueExisting={handleContinueExistingSession}
+        onStartNew={handleStartNewSession}
+        onCancel={handleCancel}
+        isLoading={conflictState.isLoading}
+      />
     </Card>
   );
 };

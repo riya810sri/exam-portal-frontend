@@ -97,10 +97,17 @@ export const EndPOINTS = {
         method: Methods.GET
     }),
     examAttend: (examId, page = 1, limit = 1) => ({
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/attend?page=${page}&limit=${limit}`,
+        method: Methods.GET
+    }),
+    examNewAttempt: (examId) => ({
         url: `${API_BASE_URL}/api/exam-attendance/${examId}/new-attempt`,
         method: Methods.GET
     }),
-    // attend?page=${page}&limit=${limit}
+    examForceNewAttempt: (examId) => ({
+        url: `${API_BASE_URL}/api/exam-attendance/${examId}/force-new-attempt`,
+        method: Methods.POST
+    }),
     examHistory : {
         url:`${API_BASE_URL}/api/admin/exam-history`,
         method:Methods.GET

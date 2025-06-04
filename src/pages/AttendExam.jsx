@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import examAttendanceApi from '../api/examAttendanceApi';
+import { EnhancedExamApi } from '../api/enhancedExamApi';
+import { useSessionConflict } from '../hooks/useSessionConflict';
+import SessionConflictModal from '../components/SessionConflictModal';
 import securityUtils from '../utils/securityUtils';
 import FullscreenManager from '../components/FullscreenManager';
+import withExamSecurity from '../components/withExamSecurity';
 import { useSnackbar } from 'notistack';
 
 import {
@@ -42,6 +46,35 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const location = useLocation();
   const { enqueueSnackbar } = useSnackbar();
   
+  // Validate examId early - prevent API calls with undefined examId
+  useEffect(() => {
+    console.log('🔍 [VALIDATION] Checking examId:', examId);
+    
+    if (!examId || examId === 'undefined' || examId.trim() === '') {
+      console.error('❌ [VALIDATION] Invalid examId detected:', examId);
+      enqueueSnackbar('Invalid exam ID. Redirecting to available exams.', {
+        variant: 'error',
+        anchorOrigin: { vertical: 'top', horizontal: 'center' }
+      });
+      navigate('/available-exams');
+      return;
+    }
+    
+    console.log('✅ [VALIDATION] examId is valid:', examId);
+  }, [examId, navigate, enqueueSnackbar]);
+  
+  // Early return if examId is invalid to prevent hooks from running
+  if (!examId || examId === 'undefined' || examId.trim() === '') {
+    return (
+      <Container sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80vh' }}>
+        <CircularProgress size={60} sx={{ color: '#1a237e' }} />
+        <Typography variant="h6" sx={{ color: '#1a237e', fontWeight: 500, ml: 2 }}>
+          Redirecting...
+        </Typography>
+      </Container>
+    );
+  }
+  
   // Check if this is a new attempt by reading the URL query parameter
   const queryParams = new URLSearchParams(location.search);
   const isNewAttempt = queryParams.get('newAttempt') === 'true';
@@ -65,6 +98,14 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   const user = JSON.parse(localStorage.getItem("user"));
   const isAdmin = securityIsAdmin ?? user?.role === "admin";
 
+  // Enhanced session conflict management
+  const {
+    handleContinueExisting,
+    handleStartNew,
+    smartAttemptStart,
+    isOpen: isConflictModalOpen
+  } = useSessionConflict();
+
   // Utility functions
   const formatTime = (minutes) => {
     if (!minutes) return '0m';
@@ -83,12 +124,23 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     const fetchExamData = async () => {
       try {
         setLoading(true);
-        console.log('Fetching exam data for ID:', examId);
-        const response = await examAttendanceApi.getExamDetails(examId, isNewAttempt);
-        console.log('Exam details response:', response);
+        console.log('🔄 [ENHANCED] Fetching exam data for ID:', examId, isNewAttempt ? '(New Attempt)' : '(Continue/Resume)');
+        
+        let response;
+        if (isNewAttempt) {
+          // For new attempts, use the enhanced API to start a new session
+          console.log('🆕 [ENHANCED] Starting new attempt with conflict detection');
+          response = await EnhancedExamApi.smartAttemptStart(examId);
+        } else {
+          // For continuing sessions, use enhanced API with conflict detection
+          console.log('🔄 [ENHANCED] Continuing session with conflict detection');
+          response = await EnhancedExamApi.continueExistingSession(examId);
+        }
+        
+        console.log('✅ [ENHANCED] Exam details response:', response);
         
         if (!response || !response.data) {
-          throw new Error('No response from exam details API');
+          throw new Error('No response from enhanced exam API');
         }
 
         setExamStatus(response.data);
@@ -119,7 +171,34 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
         }
         
       } catch (error) {
-        console.error('Error fetching exam data:', error);
+        console.error('❌ [ENHANCED] Error fetching exam data:', error);
+        
+        // Handle session conflicts (409 responses)
+        if (error.status === 409 && error.data?.sessionConflict) {
+          console.log('🔀 [ENHANCED] Session conflict detected, showing modal');
+          // The SessionConflictModal will be automatically shown by useSessionConflict hook
+          return;
+        }
+        
+        // Handle other specific errors
+        if (error.status === 403) {
+          enqueueSnackbar('Access denied. You may not have permission to access this exam.', {
+            variant: 'error',
+            anchorOrigin: { vertical: 'top', horizontal: 'center' }
+          });
+          navigate('/available-exams');
+          return;
+        }
+        
+        if (error.status === 404) {
+          enqueueSnackbar('Exam not found or no longer available.', {
+            variant: 'error',
+            anchorOrigin: { vertical: 'top', horizontal: 'center' }
+          });
+          navigate('/available-exams');
+          return;
+        }
+        
         enqueueSnackbar('Failed to load exam. Please try again.', {
           variant: 'error',
           anchorOrigin: { vertical: 'top', horizontal: 'center' }
@@ -130,7 +209,7 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     };
 
     fetchExamData();
-  }, [examId, isNewAttempt, enqueueSnackbar, isAdmin, activateSecurityMode]);
+  }, [examId, isNewAttempt, enqueueSnackbar, isAdmin, activateSecurityMode, navigate]);
 
   // Handle fullscreen exit events
   const handleFullscreenExit = useCallback((exitData) => {
@@ -281,6 +360,49 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
     } finally {
       setSubmitting(false);
     }
+  };
+
+  // Enhanced session conflict handlers
+  const handleContinueExistingSession = async () => {
+    console.log('🔄 [ENHANCED] User chose to continue existing session');
+    
+    await handleContinueExisting(
+      // On success
+      (data) => {
+        console.log('✅ [ENHANCED] Continue session successful, refreshing exam data');
+        // Refresh the page to load the continued session
+        window.location.reload();
+      },
+      // On error
+      (error) => {
+        console.error('❌ [ENHANCED] Continue session failed:', error);
+        enqueueSnackbar(`Failed to continue session: ${error?.message || 'Unknown error'}`, {
+          variant: 'error',
+          anchorOrigin: { vertical: 'top', horizontal: 'center' }
+        });
+      }
+    );
+  };
+
+  const handleStartNewSession = async () => {
+    console.log('🆕 [ENHANCED] User chose to start new session');
+    
+    await handleStartNew(
+      // On success
+      (data) => {
+        console.log('✅ [ENHANCED] New session successful, refreshing exam data');
+        // Refresh the page to load the new session
+        window.location.reload();
+      },
+      // On error
+      (error) => {
+        console.error('❌ [ENHANCED] New session failed:', error);
+        enqueueSnackbar(`Failed to start new session: ${error?.message || 'Unknown error'}`, {
+          variant: 'error',
+          anchorOrigin: { vertical: 'top', horizontal: 'center' }
+        });
+      }
+    );
   };
 
   // Handle escape key press
@@ -531,6 +653,13 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
           </Box>
         </Container>
       </Box>
+
+      {/* Enhanced Session Conflict Modal */}
+      <SessionConflictModal
+        isOpen={isConflictModalOpen}
+        onContinueExisting={handleContinueExistingSession}
+        onStartNew={handleStartNewSession}
+      />
     </FullscreenManager>
   );
 };

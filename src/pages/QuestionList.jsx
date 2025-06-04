@@ -3,6 +3,9 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { apiRequest } from '../config/api'
 import { EndPOINTS } from '../config/endpoints'
 import withExamSecurity from '../components/withExamSecurity';
+import { EnhancedExamApi } from '../api/enhancedExamApi';
+import SessionConflictModal from '../components/SessionConflictModal';
+import useSessionConflict from '../hooks/useSessionConflict';
 import { styled } from '@mui/material/styles';
 
 // MUI components for better UI
@@ -140,6 +143,32 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const navigate = useNavigate();
   const location = useLocation();
   
+  // Validate examId early - prevent API calls with undefined examId
+  useEffect(() => {
+    console.log('🔍 [VALIDATION] Checking examId:', examId);
+    
+    if (!examId || examId === 'undefined' || examId.trim() === '') {
+      console.error('❌ [VALIDATION] Invalid examId detected:', examId);
+      alert('Invalid exam ID. Redirecting to available exams.');
+      navigate('/available-exams');
+      return;
+    }
+    
+    console.log('✅ [VALIDATION] examId is valid:', examId);
+  }, [examId, navigate]);
+  
+  // Early return if examId is invalid to prevent hooks from running
+  if (!examId || examId === 'undefined' || examId.trim() === '') {
+    return (
+      <Container sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80vh' }}>
+        <CircularProgress size={60} sx={{ color: '#1a237e' }} />
+        <Typography variant="h6" sx={{ color: '#1a237e', fontWeight: 500, ml: 2 }}>
+          Redirecting...
+        </Typography>
+      </Container>
+    );
+  }
+  
   // Check if this is a new attempt by parsing URL parameters
   const queryParams = new URLSearchParams(location.search);
   const isNewAttempt = queryParams.get('newAttempt') === 'true';
@@ -153,12 +182,23 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const [results, setResults] = useState(null);
   const [timeLeft, setTimeLeft] = useState(null);
   const [examTitle, setExamTitle] = useState("");
+  // Track total number of questions for pagination
+  const [totalQuestions, setTotalQuestions] = useState(0);
   // Track skipped questions
   const [skippedQuestions, setSkippedQuestions] = useState({});
   // Track "remind me" questions
   const [remindMeQuestions, setRemindMeQuestions] = useState({});
   // Flag to check if submission is allowed
   const [canSubmit, setCanSubmit] = useState(false);
+
+  // 🆕 [ENHANCED] Session conflict management integration
+  const {
+    showConflictModal,
+    conflictData,
+    smartAttemptStart,
+    handleContinueExistingSession,
+    handleStartNewSession
+  } = useSessionConflict(examId, navigate);
 
   // Scroll to make selected question visible
   const scrollToQuestion = useCallback((index) => {
@@ -181,6 +221,60 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     setCurrentIndex(index);
     scrollToQuestion(index);
   }, [scrollToQuestion]);
+
+  // Handle question navigation for paginated API
+  const handleQuestionNavigation = useCallback(async (targetIndex) => {
+    console.log(`🎯 [NAVIGATION] Navigating to question ${targetIndex + 1}`);
+    
+    // If we have questions and the target index is within current questions array
+    if (questions.length > 1 && targetIndex < questions.length) {
+      console.log(`🎯 [NAVIGATION] Using local navigation to index ${targetIndex}`);
+      setCurrentIndexAndScroll(targetIndex);
+      return;
+    }
+    
+    // For enhanced API with pagination, we need to fetch the specific question
+    if (totalQuestions > 0 && targetIndex < totalQuestions) {
+      try {
+        console.log(`🎯 [NAVIGATION] Fetching question ${targetIndex + 1} from enhanced API`);
+        setLoading(true);
+        
+        // Call the enhanced API to get the specific question
+        const sessionId = localStorage.getItem('sessionId');
+        const response = await EnhancedExamApi.getQuestion(examId, targetIndex + 1, sessionId);
+        
+        if (response.success && response.data && response.data.question) {
+          console.log(`✅ [NAVIGATION] Successfully fetched question ${targetIndex + 1}:`, response.data.question);
+          
+          // Update the questions array with the new question
+          const newQuestion = {
+            ...response.data.question,
+            type: "MCQ"
+          };
+          
+          setQuestions([newQuestion]);
+          setCurrentIndex(0); // Since we only have one question in the array, index is 0
+          
+          // But visually we want to show we're at the target index
+          // This is handled by the sidebar which shows targetIndex + 1
+          
+          scrollToQuestion(0);
+        } else {
+          console.error('🚫 [NAVIGATION] Failed to fetch question:', response);
+          alert('Failed to load question. Please try again.');
+        }
+      } catch (error) {
+        console.error('🚫 [NAVIGATION] Error fetching question:', error);
+        alert('Failed to load question. Please try again.');
+      } finally {
+        setLoading(false);
+      }
+    } else {
+      // Fallback to local navigation
+      console.log(`🎯 [NAVIGATION] Fallback to local navigation for index ${targetIndex}`);
+      setCurrentIndexAndScroll(targetIndex);
+    }
+  }, [questions, totalQuestions, examId, setCurrentIndexAndScroll, scrollToQuestion]);
 
   // Handle "Remind Me" functionality
   const handleRemindMe = useCallback(() => {
@@ -253,6 +347,47 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     }
   }, [userAnswers, skippedQuestions, remindMeQuestions]);
 
+  // 🆕 [ENHANCED] Session conflict handlers
+  const handleContinueExistingSessionInList = useCallback(async () => {
+    console.log('🔄 [ENHANCED] QuestionList: Continuing existing session');
+    
+    try {
+      const success = await handleContinueExistingSession();
+      if (success) {
+        console.log('✅ [ENHANCED] Session continued successfully, fetching questions');
+        // Refresh the page to load the continued session
+        window.location.reload();
+      }
+    } catch (error) {
+      console.error('❌ [ENHANCED] Error continuing session:', error);
+      alert('Failed to continue existing session. Please try again.');
+    }
+  }, [handleContinueExistingSession]);
+
+  const handleStartNewSessionInList = useCallback(async () => {
+    console.log('🆕 [ENHANCED] QuestionList: Starting new session');
+    
+    try {
+      const success = await handleStartNewSession();
+      if (success) {
+        console.log('✅ [ENHANCED] New session started successfully, fetching questions');
+        // Reset all state for new attempt
+        setUserAnswers({});
+        setSubmittedAnswers({});
+        setSkippedQuestions({});
+        setRemindMeQuestions({});
+        setExamCompleted(false);
+        setResults(null);
+        setCurrentIndex(0);
+        // Refresh the page to load the new session
+        window.location.reload();
+      }
+    } catch (error) {
+      console.error('❌ [ENHANCED] Error starting new session:', error);
+      alert('Failed to start new session. Please try again.');
+    }
+  }, [handleStartNewSession]);
+
   // Activate security mode when exam starts for non-admin users
   useEffect(() => {
     if (!isAdmin && examId && !examCompleted) {
@@ -265,6 +400,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     };
   }, [isAdmin, examId, examCompleted, activateSecurityMode, deactivateSecurityMode]);
 
+  // 🆕 [ENHANCED] Enhanced startExamSession with conflict detection
   const startExamSession = useCallback(async () => {
     try {
       const sessionId = localStorage.getItem('sessionId');
@@ -273,118 +409,253 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
         return;
       }
       
-      const page = 1;  // You can change this as per the requirement
-      const limit = 1;
+      console.log('🔄 [ENHANCED] Starting exam session with smart conflict detection');
       
-      // Add the newAttempt parameter if this is a second attempt
-      const endpoint = isNewAttempt 
-        ? { 
-            ...EndPOINTS.examAttend(examId, page, limit),
-            url: `${EndPOINTS.examAttend(examId, page, limit).url}&newAttempt=true` 
-          }
-        : EndPOINTS.examAttend(examId, page, limit);
+      // 🎯 [ENHANCED] Use smart attempt start for session initialization
+      const result = await smartAttemptStart();
       
-      const response = await apiRequest(endpoint, null, {
-        headers: {
-          Authorization: sessionId
+      if (result && result.success && result.data) {
+        console.log("✅ [ENHANCED] Exam session started successfully:", result.data);
+        
+        // If the response includes exam duration, set it
+        if (result.data.duration) {
+          setTimeLeft(result.data.duration * 60); // Convert to seconds
         }
-      });
-
-      console.log("Exam session started:", response, isNewAttempt ? "(New Attempt)" : "");
-
-      // If the response includes exam duration, set it
-      if (response?.data?.duration) {
-        setTimeLeft(response.data.duration * 60); // Convert to seconds
-      } else if (response?.duration) {
-        setTimeLeft(response.duration * 60); // Convert to seconds
+      } else if (result && result.conflict) {
+        console.log('⚠️ [ENHANCED] Session conflict detected during initialization, modal will be shown');
+        // Conflict modal will be shown automatically by the hook
+      } else {
+        console.log('❌ [ENHANCED] Session initialization failed or was cancelled');
       }
     } catch (error) {
-      console.error("Error starting exam session:", error);
+      console.error("❌ [ENHANCED] Error starting exam session:", error);
       alert("Failed to start exam session. Please try again.");
     }
-  }, [examId, isNewAttempt]);
+  }, [examId, isNewAttempt, smartAttemptStart]);
 
+  // 🆕 [ENHANCED] Enhanced fetchQuestions with session conflict detection
   const fetchQuestions = useCallback(async () => {
     try {
       setLoading(true);
-      console.log(`Fetching questions for exam ID: ${examId}`);
+      console.log('🔄 [ENHANCED] Fetching questions with smart session management for exam ID:', examId);
 
       const sessionId = localStorage.getItem('sessionId');
-      const token = localStorage.getItem('token');
-      const authHeader = token || sessionId;
-
-      if (!authHeader) {
+      if (!sessionId) {
         console.error("No authentication token found");
         alert("Authentication required. Please log in again.");
         navigate('/login');
         return;
       }
 
-      console.log("Using auth header:", authHeader);
+      let response;
+      
+      // 🎯 [ENHANCED] Use enhanced API based on attempt type
+      if (isNewAttempt) {
+        console.log('🆕 [ENHANCED] Starting new attempt with conflict detection');
+        response = await EnhancedExamApi.smartAttemptStart(examId);
+      } else {
+        console.log('🔄 [ENHANCED] Continuing existing session with conflict detection');
+        response = await EnhancedExamApi.continueExistingSession(examId);
+      }
 
-      const response = await apiRequest(EndPOINTS.examQuestions(examId), {
-        headers: {
-          Authorization: sessionId,
-          'Content-Type': 'application/json'
-        }
-      });
+      console.log('✅ [ENHANCED] Enhanced API response:', response);
 
-      console.log("Exam data:", response);
+      if (!response) {
+        throw new Error('No response from enhanced exam API');
+      }
 
-      const data = response;
+      // 🔀 [ENHANCED] Handle session conflicts (409 responses)
+      if (response.conflict && response.type === 'SESSION_CONFLICT') {
+        console.log('⚠️ [ENHANCED] Session conflict detected, modal will be shown by hook');
+        return; // Stop execution, let the conflict modal handle this
+      }
 
-      if (!data) {
-        console.log("No content returned from API");
-        setQuestions([]);
+      // 🚫 [ENHANCED] Handle maximum attempts reached
+      if (response.type === 'MAX_ATTEMPTS_REACHED') {
+        console.log('🚫 [ENHANCED] Maximum attempts reached');
+        alert('Maximum attempts for this exam have been reached.');
+        navigate('/available-exams');
         return;
       }
 
-      // Set exam title if available
-      if (data.title) {
-        setExamTitle(data.title);
-      }
-
-      // Set exam duration if available
-      if (data.duration && !isAdmin) {
-        setTimeLeft(data.duration * 60); // Convert to seconds
-      }
-      if (data.sections && data.sections.mcqs && Array.isArray(data.sections.mcqs)) {
-        console.log("Found questions in sections.mcqs:", data.sections.mcqs.length);
-        setQuestions(data.sections.mcqs);
+      // 🔐 [ENHANCED] Handle authentication errors
+      if (response.type === 'AUTHENTICATION_REQUIRED') {
+        console.log('🔐 [ENHANCED] Authentication required');
+        alert('Authentication expired. Please log in again.');
+        navigate('/login');
         return;
       }
 
-      // Fall back to other possible structures
-      if (data && Array.isArray(data.questions)) {
-        setQuestions(data.questions);
-      } else if (Array.isArray(data)) {
-        setQuestions(data);
-      } else if (data && typeof data === 'object') {
-        if (data.questions) {
-          setQuestions(Array.isArray(data.questions) ? data.questions : [data.questions]);
-        } else {
-          // Try to extract questions from exam object
-          const possibleQuestions = [];
-          for (const key in data) {
-            if (key.includes('question') || (Array.isArray(data[key]) &&
-              data[key].length > 0 && data[key][0].type)) {
-              possibleQuestions.push(...(Array.isArray(data[key]) ? data[key] : [data[key]]));
+      // ❌ [ENHANCED] Handle exam not found
+      if (response.type === 'EXAM_NOT_FOUND') {
+        console.log('❌ [ENHANCED] Exam not found');
+        alert('Exam not found or no longer available.');
+        navigate('/available-exams');
+        return;
+      }
+
+      // ✅ [ENHANCED] Handle successful response
+      if (response.success && response.data) {
+        const data = response.data;
+        console.log("📊 [ENHANCED] Processing exam data:", data);
+
+        // 🆕 [FIX] Handle single-question pagination format from enhanced API
+        if (data.question && data.question.options && Array.isArray(data.question.options)) {
+          console.log("🎯 [ENHANCED] Found single question with pagination format:", data.question);
+          console.log("🎯 [ENHANCED] Question options:", data.question.options);
+          console.log("🎯 [ENHANCED] Question ID:", data.question._id);
+          console.log("🎯 [ENHANCED] Question text:", data.question.questionText);
+          
+          // Set exam title from enhanced API response
+          if (data.examTitle) {
+            setExamTitle(data.examTitle);
+          }
+          
+          // For enhanced API, we need to handle pagination differently
+          // For now, create a single-question array to maintain compatibility
+          const singleQuestion = {
+            ...data.question,
+            type: "MCQ" // Ensure it's marked as MCQ
+          };
+          
+          setQuestions([singleQuestion]);
+          
+          // Set current index to 0 for single question
+          setCurrentIndex(0);
+          
+          // Store pagination info for future navigation
+          if (data.currentPage) {
+            console.log(`📄 [ENHANCED] Pagination info - Page ${data.currentPage} of ${data.totalPages}, Total questions: ${data.totalQuestions}`);
+            // Store total questions count for sidebar generation
+            if (data.totalQuestions) {
+              setTotalQuestions(data.totalQuestions);
+              console.log(`🔢 [ENHANCED] Set totalQuestions to: ${data.totalQuestions}`);
             }
           }
-          if (possibleQuestions.length > 0) {
-            setQuestions(possibleQuestions);
-          } else {
-            console.error("Could not find questions in response:", data);
-            setQuestions([]);
+          
+          return;
+        }
+
+        // Set exam title if available
+        if (data.title) {
+          setExamTitle(data.title);
+        }
+
+        // Set exam duration if available (and not admin)
+        if (data.duration && !isAdmin) {
+          setTimeLeft(data.duration * 60); // Convert to seconds
+        }
+        
+        // 📚 [ENHANCED] Process questions with improved structure detection
+        if (data.sections && data.sections.mcqs && Array.isArray(data.sections.mcqs)) {
+          console.log("Found questions in sections.mcqs:", data.sections.mcqs.length);
+          // Validate that questions have proper structure with options
+          const validQuestions = data.sections.mcqs.filter(q => q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true);
+          if (validQuestions.length > 0) {
+            setQuestions(validQuestions);
+            return;
           }
         }
+
+        // Fall back to other possible structures
+        if (data && Array.isArray(data.questions)) {
+          const validQuestions = data.questions.filter(q => q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true);
+          if (validQuestions.length > 0) {
+            setQuestions(validQuestions);
+            return;
+          }
+        } else if (Array.isArray(data)) {
+          const validQuestions = data.filter(q => q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true);
+          if (validQuestions.length > 0) {
+            setQuestions(validQuestions);
+            return;
+          }
+        } else if (data && typeof data === 'object') {
+          if (data.questions) {
+            const questionsArray = Array.isArray(data.questions) ? data.questions : [data.questions];
+            const validQuestions = questionsArray.filter(q => q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true);
+            if (validQuestions.length > 0) {
+              setQuestions(validQuestions);
+              return;
+            }
+          } else {
+            // Try to extract questions from exam object
+            const possibleQuestions = [];
+            for (const key in data) {
+              if (key.includes('question') || (Array.isArray(data[key]) &&
+                data[key].length > 0 && data[key][0].type)) {
+                possibleQuestions.push(...(Array.isArray(data[key]) ? data[key] : [data[key]]));
+              }
+            }
+            const validQuestions = possibleQuestions.filter(q => q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true);
+            if (validQuestions.length > 0) {
+              setQuestions(validQuestions);
+              return;
+            }
+          }
+        }
+
+        // 🔄 [FALLBACK] If enhanced API didn't return proper questions structure, fallback to original examQuestions endpoint
+        console.warn("⚠️ [ENHANCED] Enhanced API didn't return proper questions structure, falling back to original endpoint");
+        
+        try {
+          console.log('🔄 [FALLBACK] Attempting to fetch from original examQuestions endpoint');
+          
+          const fallbackResponse = await apiRequest(
+            EndPOINTS.examQuestions(examId),
+            null,
+            {
+              headers: {
+                'Authorization': sessionId,
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          console.log('📊 [FALLBACK] Original endpoint response:', fallbackResponse);
+          
+          if (fallbackResponse && fallbackResponse.sections && fallbackResponse.sections.mcqs) {
+            const validQuestions = fallbackResponse.sections.mcqs.filter(q => 
+              q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true
+            );
+            
+            if (validQuestions.length > 0) {
+              console.log(`✅ [FALLBACK] Successfully loaded ${validQuestions.length} questions from original endpoint`);
+              setQuestions(validQuestions);
+              
+              if (fallbackResponse.title) {
+                setExamTitle(fallbackResponse.title);
+              }
+              
+              return;
+            }
+          }
+          
+          console.error('❌ [FALLBACK] Original endpoint also didn\'t return valid questions');
+          
+        } catch (fallbackError) {
+          console.error('❌ [FALLBACK] Error with original endpoint:', fallbackError);
+        }
+        
       } else {
-        console.error("Unexpected response format:", data);
-        setQuestions([]);
+        throw new Error('Invalid response from enhanced exam API');
       }
+
     } catch (error) {
-      console.error("Error fetching questions:", error);
-      if (error.response && error.response.status === 401) {
+      console.error("❌ [ENHANCED] Error fetching questions:", error);
+      
+      // 🔍 [ENHANCED] Enhanced error handling
+      if (error.status === 409) {
+        // Session conflict - should be handled by the enhanced API
+        console.log('⚠️ [ENHANCED] Session conflict should be handled by enhanced API');
+        return;
+      } else if (error.status === 403) {
+        alert('Access denied. You may have reached the maximum attempts or the exam is no longer available.');
+        navigate('/available-exams');
+      } else if (error.status === 404) {
+        alert('Exam not found or no longer available.');
+        navigate('/available-exams');
+      } else if (error.status === 401) {
         alert("Authentication expired or invalid. Please log in again.");
         navigate('/login');
       } else {
@@ -393,7 +664,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     } finally {
       setLoading(false);
     }
-  }, [examId, navigate, isAdmin]);
+  }, [examId, navigate, isAdmin, isNewAttempt]);
 
   useEffect(() => {
     let timer;
@@ -1516,11 +1787,11 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                       }}
                       className="question-numbers-scrollable"
                     >
-                      {questions.map((_, idx) => (
+                      {Array.from({ length: totalQuestions || questions.length }, (_, idx) => (
                         <QuestionNumberButton
                           key={idx}
-                          onClick={() => setCurrentIndexAndScroll(idx)}
-                          status={getQuestionStatus(questions[idx]._id)}
+                          onClick={() => handleQuestionNavigation(idx)}
+                          status={getQuestionStatus(questions[currentIndex]?._id || '')}
                           variant={currentIndex === idx ? "contained" : "outlined"}
                           current={currentIndex === idx}
                           data-question-idx={idx}
@@ -1659,18 +1930,20 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                               onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
                             >
                               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                                {questions[currentIndex].options.map((opt, idx) => (
-                                  <OptionButton
-                                    key={idx}
-                                    selected={userAnswers[questions[currentIndex]._id] === opt}
-                                    onClick={() => handleAnswerChange(questions[currentIndex]._id, opt)}
-                                  >
-                                    <FormControlLabel
-                                      value={opt}
-                                      control={
-                                        <Radio 
-                                          sx={{
-                                            color: '#1976d2',
+                                {/* 🛡️ [SAFETY] Add safety check for options array */}
+                                {(questions[currentIndex].options && Array.isArray(questions[currentIndex].options)) ? 
+                                  questions[currentIndex].options.map((opt, idx) => (
+                                    <OptionButton
+                                      key={idx}
+                                      selected={userAnswers[questions[currentIndex]._id] === opt}
+                                      onClick={() => handleAnswerChange(questions[currentIndex]._id, opt)}
+                                    >
+                                      <FormControlLabel
+                                        value={opt}
+                                        control={
+                                          <Radio 
+                                            sx={{
+                                              color: '#1976d2',
                                             '&.Mui-checked': {
                                               color: '#1976d2'
                                             }
@@ -1687,7 +1960,12 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                                       }}
                                     />
                                   </OptionButton>
-                                ))}
+                                  ))
+                                : (
+                                  <Alert severity="warning" sx={{ mt: 2 }}>
+                                    No options available for this question.
+                                  </Alert>
+                                )}
                               </Box>
                             </RadioGroup>
                           ) : (
@@ -1855,6 +2133,17 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
           )}
         </Box>
       </ExamCard>
+      
+      {/* 🆕 [ENHANCED] Session Conflict Modal */}
+      <SessionConflictModal
+        isOpen={showConflictModal}
+        conflictData={conflictData}
+        examTitle={examTitle || 'Exam'}
+        onContinueExisting={handleContinueExistingSessionInList}
+        onStartNew={handleStartNewSessionInList}
+        onCancel={() => navigate('/available-exams')}
+        isLoading={loading}
+      />
     </Container>
   );
 };
