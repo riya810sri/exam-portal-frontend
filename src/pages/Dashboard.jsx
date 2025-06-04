@@ -17,6 +17,7 @@ const Dashboard = () => {
   const [combinedExams, setCombinedExams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [basicDataLoaded, setBasicDataLoaded] = useState(false);
 
   useEffect(() => {
     // Get the username from localStorage
@@ -26,9 +27,39 @@ const Dashboard = () => {
       setUsername(user.username || user.name || 'User');
     }
 
-    // Fetch exam data
-    fetchExamData();
+    // Only fetch basic user data on initial load
+    fetchBasicUserData();
   }, []);
+
+  const fetchBasicUserData = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const sessionId = localStorage.getItem('sessionId');
+      if (!sessionId) {
+        throw new Error('No authentication token found. Please login again.');
+      }
+      
+      console.log('Dashboard - Loading basic user data only');
+      
+      // For now, just set basic summary data
+      // In a real scenario, you might have a lightweight endpoint for dashboard summary
+      setExamSummary({
+        totalExams: 0,
+        totalAttempts: 0,
+        completedAttempts: 0,
+        passedExams: 0
+      });
+      
+      setBasicDataLoaded(true);
+      setLoading(false);
+      console.log('Dashboard - Basic data loaded successfully');
+    } catch (err) {
+      console.error("Error fetching basic user data:", err);
+      setError(err.message || "Failed to load user data. Please try again later.");
+      setLoading(false);
+    }
+  };
 
   const fetchExamData = async () => {
     try {
@@ -38,6 +69,8 @@ const Dashboard = () => {
       if (!sessionId) {
         throw new Error('No authentication token found. Please login again.');
       }
+      
+      console.log('Dashboard - Loading detailed exam data (LAZY LOADING)');
       
       // Fetch user's exam history and attempted exams
       const data = await examAttendanceApi.getMyExamHistory(sessionId);
@@ -54,7 +87,7 @@ const Dashboard = () => {
         }
       );
       
-      console.log("Dashboard data received:", data);
+      console.log("Dashboard - Detailed data received:", data);
       console.log("My exams data:", data2);
       console.log("All available exams:", allExamsResponse);
       console.log("Exam history exams:", Array.isArray(data.exams) ? data.exams : []);
@@ -169,7 +202,8 @@ const Dashboard = () => {
         const combinedExamsList = Array.from(combinedExamsMap.values());
         setCombinedExams(combinedExamsList);
         
-        console.log("Combined exams list:", combinedExamsList);
+        console.log("Dashboard - Combined exams list:", combinedExamsList);
+        console.log("Dashboard - Detailed data loading completed successfully!");
       } else {
         console.warn("Unexpected data format:", data);
         throw new Error('Received unexpected data format from server');
@@ -177,7 +211,7 @@ const Dashboard = () => {
       
       setLoading(false);
     } catch (err) {
-      console.error("Error fetching exam data:", err);
+      console.error("Dashboard - Error fetching detailed exam data:", err);
       setError(err.message || "Failed to load exam data. Please try again later.");
       setLoading(false);
     }
@@ -332,46 +366,110 @@ const Dashboard = () => {
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
           <h3 className="text-gray-400 mb-2">Total Available</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{loading ? "..." : combinedExams.length}</span>
+            <span className="text-3xl">{combinedExams.length > 0 ? combinedExams.length : "--"}</span>
             <span className="text-2xl text-gray-600">📚</span>
           </div>
+          {combinedExams.length === 0 && (
+            <span className="text-xs text-gray-500 mt-1">Load data to see</span>
+          )}
         </div>
         
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
           <h3 className="text-gray-400 mb-2">Total Attempts</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{loading ? "..." : examSummary.totalAttempts}</span>
+            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.totalAttempts : "--"}</span>
             <span className="text-2xl text-gray-600">📖</span>
           </div>
+          {combinedExams.length === 0 && (
+            <span className="text-xs text-gray-500 mt-1">Load data to see</span>
+          )}
         </div>
         
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
           <h3 className="text-gray-400 mb-2">Completed Exams</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{loading ? "..." : examSummary.completedAttempts}</span>
+            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.completedAttempts : "--"}</span>
             <span className="text-2xl text-gray-600">✅</span>
           </div>
+          {combinedExams.length === 0 && (
+            <span className="text-xs text-gray-500 mt-1">Load data to see</span>
+          )}
         </div>
         
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
           <h3 className="text-gray-400 mb-2">Passed Exams</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{loading ? "..." : examSummary.passedExams}</span>
+            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.passedExams : "--"}</span>
             <span className="text-2xl text-gray-600">🏆</span>
           </div>
+          {combinedExams.length === 0 && (
+            <span className="text-xs text-gray-500 mt-1">Load data to see</span>
+          )}
         </div>
       </div>
       
-      {/* All Exams Section */}
-      <div className="mt-8">
-        <h2 className="text-xl font-bold mb-4">Your Exams</h2>
+      {/* Quick Actions */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <Link 
+          to="/my-exam"
+          className="bg-blue-600 hover:bg-blue-700 text-white p-6 rounded-lg text-center transition duration-200"
+        >
+          <div className="text-2xl mb-2">📚</div>
+          <div className="font-bold text-lg">My Exams</div>
+          <div className="text-sm opacity-90">View your attempted exams</div>
+        </Link>
         
-        {loading ? (
+        <Link 
+          to="/all-exam"
+          className="bg-green-600 hover:bg-green-700 text-white p-6 rounded-lg text-center transition duration-200"
+        >
+          <div className="text-2xl mb-2">🎯</div>
+          <div className="font-bold text-lg">All Exams</div>
+          <div className="text-sm opacity-90">Browse available exams</div>
+        </Link>
+        
+        <Link 
+          to="/exam-history"
+          className="bg-purple-600 hover:bg-purple-700 text-white p-6 rounded-lg text-center transition duration-200"
+        >
+          <div className="text-2xl mb-2">📊</div>
+          <div className="font-bold text-lg">Exam History</div>
+          <div className="text-sm opacity-90">View detailed results</div>
+        </Link>
+      </div>
+
+      {/* All Exams Section - Only show if detailed data is loaded */}
+      <div className="mt-8">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-xl font-bold">Your Exams</h2>
+          {!basicDataLoaded ? (
+            <div className="text-gray-400">Loading...</div>
+          ) : combinedExams.length === 0 ? (
+            <button
+              onClick={fetchExamData}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition duration-200"
+            >
+              Load Detailed Data
+            </button>
+          ) : (
+            <button
+              onClick={fetchExamData}
+              className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md transition duration-200"
+            >
+              Refresh Data
+            </button>
+          )}
+        </div>
+        
+        {loading && combinedExams.length === 0 ? (
           <div className="text-center py-8">Loading exams...</div>
         ) : error ? (
           <div className="text-red-500 text-center py-8">{error}</div>
         ) : combinedExams.length === 0 ? (
-          <div className="text-center py-8 bg-gray-800 rounded-lg">No exams available.</div>
+          <div className="text-center py-8 bg-gray-800 rounded-lg">
+            <p className="mb-4">No detailed exam data loaded yet.</p>
+            <p className="text-sm text-gray-400">Click "Load Detailed Data" to see your exams here, or use the quick action buttons above.</p>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {combinedExams.map((exam) => {

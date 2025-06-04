@@ -56,6 +56,7 @@ const ExamHistory = () => {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    console.log('ExamHistory - Component loaded, fetching data...');
     fetchExamHistory();
   }, [statusFilter, sortBy, refreshKey]);
 
@@ -70,10 +71,10 @@ const ExamHistory = () => {
         search: searchTerm.trim() || undefined
       };
       
-      console.log('Fetching exam history with params:', params);
+      console.log('ExamHistory - Fetching exam history with params:', params);
       
       const response = await examAttendanceApi.getMyExamHistory(params);
-      console.log('Exam history response:', response);
+      console.log('ExamHistory - API response received:', response);
       
       if (!response || !response.data) {
         console.error('Invalid response format:', response);
@@ -123,7 +124,7 @@ const ExamHistory = () => {
       console.log('Processed exam history data:', historyData);
       setExamHistoryData(historyData);
     } catch (error) {
-      console.error('Error fetching detailed exam history:', error);
+      console.error('ExamHistory - Error fetching detailed exam history:', error);
       // Extract detailed error message if available
       let errorMessage = "Failed to load your exam history. Please try again later.";
       if (error.response) {
@@ -140,6 +141,7 @@ const ExamHistory = () => {
       setExamHistoryData(null);
     } finally {
       setLoading(false);
+      console.log('ExamHistory - Data loading completed');
     }
   };
 

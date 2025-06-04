@@ -25,6 +25,7 @@ const MyExams = () => {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    console.log('MyExam - Component loaded, fetching data...');
     const fetchMyExams = async () => {
       try {
         setLoading(true);
@@ -35,6 +36,8 @@ const MyExams = () => {
           setLoading(false);
           return;
         }
+        
+        console.log('MyExam - Making API request for user exams');
         
         // Using the main exam fetch endpoint since we're showing all exams to the user
         const response = await apiRequest(
@@ -47,23 +50,27 @@ const MyExams = () => {
           }
         );
         
-        console.log('Exams response:', response);
+        console.log('MyExam - API response received:', response);
         
         if (Array.isArray(response)) {
           // Filter published exams only for student view
           const publishedExams = response.filter(exam => exam.status === 'PUBLISHED');
           setMyExams(publishedExams);
+          console.log('MyExam - Filtered published exams:', publishedExams.length);
         } else if (response && Array.isArray(response.exams)) {
           const publishedExams = response.exams.filter(exam => exam.status === 'PUBLISHED');
           setMyExams(publishedExams);
+          console.log('MyExam - Filtered published exams:', publishedExams.length);
         } else {
           setMyExams([]);
+          console.log('MyExam - No exams found in response');
         }
       } catch (err) {
-        console.error('Error fetching exams:', err);
+        console.error('MyExam - Error fetching exams:', err);
         setError('Failed to load your exams. Please try again later.');
       } finally {
         setLoading(false);
+        console.log('MyExam - Data loading completed');
       }
     };
     

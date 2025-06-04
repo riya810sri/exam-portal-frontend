@@ -55,6 +55,7 @@ const AllExam = () => {
   const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
+    console.log('AllExam - Component loaded, fetching data...');
     fetchAllExams();
   }, [statusFilter]);
 
@@ -69,6 +70,8 @@ const AllExam = () => {
         return;
       }
       
+      console.log('AllExam - Making API request for all exams');
+      
       const response = await apiRequest(
         EndPOINTS.examFetch,
         null,
@@ -79,26 +82,30 @@ const AllExam = () => {
         }
       );
       
-      console.log('All exams response:', response);
+      console.log('AllExam - API response received:', response);
       
       if (Array.isArray(response)) {
         const filteredExams = statusFilter === 'ALL' 
           ? response 
           : response.filter(exam => exam.status === statusFilter);
         setExams(filteredExams);
+        console.log('AllExam - Filtered exams:', filteredExams.length);
       } else if (response && Array.isArray(response.exams)) {
         const filteredExams = statusFilter === 'ALL' 
           ? response.exams 
           : response.exams.filter(exam => exam.status === statusFilter);
         setExams(filteredExams);
+        console.log('AllExam - Filtered exams:', filteredExams.length);
       } else {
         setExams([]);
+        console.log('AllExam - No exams found in response');
       }
     } catch (err) {
-      console.error('Error fetching exams:', err);
+      console.error('AllExam - Error fetching exams:', err);
       setError('Failed to load exams. Please try again later.');
     } finally {
       setLoading(false);
+      console.log('AllExam - Data loading completed');
     }
   };
 
