@@ -42,8 +42,7 @@ const Dashboard = () => {
       
       console.log('Dashboard - Loading basic user data only');
       
-      // For now, just set basic summary data
-      // In a real scenario, you might have a lightweight endpoint for dashboard summary
+      // Set initial summary to show loading state
       setExamSummary({
         totalExams: 0,
         totalAttempts: 0,
@@ -94,20 +93,6 @@ const Dashboard = () => {
       
       if (data && typeof data === 'object') {
         // Handle different response structures
-        if (data.summary) {
-          setExamSummary(data.summary);
-        } else {
-          // Create a summary from the exams array if no summary is provided
-          const examsList = Array.isArray(data.exams) ? data.exams : [];
-          const summaryData = {
-            totalExams: examsList.length,
-            totalAttempts: examsList.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? exam.attempts.length : 0), 0),
-            completedAttempts: examsList.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? exam.attempts.filter(a => a.status === 'COMPLETED').length : 0), 0),
-            passedExams: examsList.reduce((sum, exam) => sum + (Array.isArray(exam.attempts) ? (exam.attempts.some(a => a.passed === true) ? 1 : 0) : 0), 0)
-          };
-          setExamSummary(summaryData);
-        }
-        
         const userAttemptedExams = Array.isArray(data2.exams) ? data2.exams : [];
         const examHistoryExams = Array.isArray(data.exams) ? data.exams : [];
         const allAvailableExams = Array.isArray(allExamsResponse.exams) ? allExamsResponse.exams : 
@@ -201,6 +186,45 @@ const Dashboard = () => {
         
         const combinedExamsList = Array.from(combinedExamsMap.values());
         setCombinedExams(combinedExamsList);
+        
+        // Calculate summary statistics from combined exams data
+        if (data.summary) {
+          console.log('Dashboard - Using summary from API:', data.summary);
+          setExamSummary(data.summary);
+        } else {
+          const totalAttempts = combinedExamsList.reduce((sum, exam) => {
+            const userStatus = exam.userStatus || {};
+            const attemptCount = userStatus.attemptCount || 0;
+            console.log(`📊 Exam "${exam.title}" - Attempts: ${attemptCount}`);
+            return sum + attemptCount;
+          }, 0);
+          
+          const completedAttempts = combinedExamsList.filter(exam => {
+            const userStatus = exam.userStatus || {};
+            const hasAttempts = (userStatus.attemptCount || 0) > 0;
+            console.log(`📊 Exam "${exam.title}" - Has attempts: ${hasAttempts}`);
+            return hasAttempts;
+          }).length;
+          
+          const passedExams = combinedExamsList.filter(exam => {
+            const userStatus = exam.userStatus || {};
+            const bestPercentage = parseFloat(userStatus.bestPercentage || 0);
+            const passingScore = exam.passingScore || 60;
+            const hasPassed = bestPercentage >= passingScore || isExamPassed(exam);
+            console.log(`📊 Exam "${exam.title}" - Best: ${bestPercentage}%, Passing: ${passingScore}%, Passed: ${hasPassed}`);
+            return hasPassed;
+          }).length;
+          
+          const calculatedSummary = {
+            totalExams: combinedExamsList.length,
+            totalAttempts: totalAttempts,
+            completedAttempts: completedAttempts,
+            passedExams: passedExams
+          };
+          
+          console.log('Dashboard - Final calculated summary:', calculatedSummary);
+          setExamSummary(calculatedSummary);
+        }
         
         console.log("Dashboard - Combined exams list:", combinedExamsList);
         console.log("Dashboard - Detailed data loading completed successfully!");
@@ -498,7 +522,7 @@ const Dashboard = () => {
                 remainingAttempts,
                 examId: exam._id || exam.examId
               });
-              
+
               return (
                 <div 
                   key={exam._id || exam.examId} 
@@ -507,6 +531,8 @@ const Dashboard = () => {
                       ? 'bg-gradient-to-br from-green-800 to-green-900 border border-green-600' 
                       : examStatus.status === 'not-attempted'
                       ? 'bg-gradient-to-br from-blue-800 to-blue-900 border border-blue-600'
+                      : examStatus.status === 'in-progress'
+                      ? 'bg-gradient-to-br from-yellow-800 to-yellow-900 border border-yellow-600'
                       : 'bg-gray-800'
                   }`}
                 >
@@ -516,14 +542,16 @@ const Dashboard = () => {
                         {isPassed && <span className="text-2xl mr-2">🏆</span>}
                         {isInProgress && <span className="text-2xl mr-2">⏳</span>}
                         {examStatus.status === 'not-attempted' && <span className="text-2xl mr-2">📚</span>}
+                        {examStatus.status === 'failed' && <span className="text-2xl mr-2">❌</span>}
                         <h3 className="text-lg font-bold">{exam.title || exam.examTitle}</h3>
                       </div>
                       <div className={`w-3 h-3 rounded-full ${examStatus.color}`}></div>
                     </div>
                     
-                    <p className={`mb-4 ${
+                    <p className={`mb-4 text-sm ${
                       isPassed ? 'text-green-100' : 
                       examStatus.status === 'not-attempted' ? 'text-blue-100' : 
+                      examStatus.status === 'in-progress' ? 'text-yellow-100' :
                       'text-gray-400'
                     }`}>
                       {exam.description || exam.examDescription || 'No description available'}
@@ -543,12 +571,12 @@ const Dashboard = () => {
                       {/* Show attempt count if user has attempted */}
                       {attemptCount > 0 && (
                         <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                          Attempts: {attemptCount}
+                          Attempts: {attemptCount}/{maxAttempts}
                         </span>
                       )}
                       
                       {/* Show remaining attempts if applicable */}
-                      {canAttempt && remainingAttempts > 0 && attemptCount > 0 && (
+                      {canAttempt && remainingAttempts > 0 && (
                         <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
                           {remainingAttempts} left
                         </span>
@@ -556,64 +584,76 @@ const Dashboard = () => {
                     </div>
                     
                     {/* Enhanced Score Display with userStatus data */}
-                    {(isPassed || bestScore || bestPercentage) && (
-                      <div className="bg-green-700 rounded p-3 mb-3">
-                        <h4 className="text-sm font-medium mb-2 text-green-100">
-                          {isPassed ? "Best Score:" : "Latest Score:"}
+                    {(bestScore > 0 || bestPercentage > 0) && (
+                      <div className={`rounded p-3 mb-3 ${
+                        isPassed ? 'bg-green-700' : 'bg-gray-700'
+                      }`}>
+                        <h4 className={`text-sm font-medium mb-2 ${
+                          isPassed ? 'text-green-100' : 'text-gray-100'
+                        }`}>
+                          Best Score:
                         </h4>
                         <div className="flex items-center justify-between">
-                          {bestScore && (
+                          {bestScore !== undefined && (
                             <span className="text-lg font-bold text-white">
-                              {bestScore}/{exam.totalQuestions || "?"}
+                              {bestScore}/{exam.totalQuestions || exam.questionCount}
                             </span>
                           )}
                           {bestPercentage && (
-                            <span className="text-lg font-bold text-green-200">
+                            <span className={`text-lg font-bold ${
+                              isPassed ? 'text-green-200' : 'text-gray-200'
+                            }`}>
                               {bestPercentage}%
                             </span>
                           )}
                         </div>
-                        {isPassed && bestPassedAttempt && (
-                          <div className="text-xs text-green-200 mt-1">
-                            Passed on: {new Date(bestPassedAttempt.submittedAt || bestPassedAttempt.createdAt).toLocaleDateString()}
-                          </div>
-                        )}
                       </div>
                     )}
+                    
+                    {/* Exam Details */}
+                    <div className="mb-4 text-sm space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Duration:</span>
+                        <span className="text-white">{exam.duration} minutes</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Questions:</span>
+                        <span className="text-white">{exam.totalQuestions || exam.questionCount}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Passing Score:</span>
+                        <span className="text-white">{exam.passingScore}%</span>
+                      </div>
+                    </div>
                     
                     {/* Progress Information with userStatus data */}
                     <div className="mb-4">
                       {attemptCount > 0 ? (
                         <div>
-                          <span className={`text-sm font-medium ${
-                            isPassed ? 'text-green-200' : 
-                            examStatus.status === 'not-attempted' ? 'text-blue-200' : 
-                            'text-gray-300'
-                          }`}>
-                            Progress: {attemptCount} attempt{attemptCount !== 1 ? 's' : ''} made
-                            {isPassed && ` | Status: Passed`}
-                            {isInProgress && ` | Status: In Progress`}
-                          </span>
-                          
-                          {/* Attempt Progress Bar */}
-                          <div className="mt-2">
-                            <div className="flex justify-between text-xs mb-1">
-                              <span className={isPassed ? 'text-green-200' : 'text-gray-300'}>
-                                Attempts Used
-                              </span>
-                              <span className={isPassed ? 'text-green-200' : 'text-gray-300'}>
-                                {attemptCount}/{maxAttempts}
-                              </span>
-                            </div>
-                            <div className="w-full bg-gray-600 rounded-full h-2">
-                              <div 
-                                className={`h-2 rounded-full ${
-                                  isPassed ? 'bg-green-400' : 
-                                  remainingAttempts > 0 ? 'bg-blue-400' : 'bg-red-400'
-                                }`}
-                                style={{ width: `${Math.min((attemptCount / maxAttempts) * 100, 100)}%` }}
-                              ></div>
-                            </div>
+                          <div className="flex justify-between text-xs mb-1">
+                            <span className={`${
+                              isPassed ? 'text-green-200' : 
+                              examStatus.status === 'not-attempted' ? 'text-blue-200' : 
+                              examStatus.status === 'in-progress' ? 'text-yellow-200' :
+                              'text-gray-300'
+                            }`}>
+                              Attempts Used
+                            </span>
+                            <span className={`${
+                              isPassed ? 'text-green-200' : 'text-gray-300'
+                            }`}>
+                              {attemptCount}/{maxAttempts}
+                            </span>
+                          </div>
+                          <div className="w-full bg-gray-600 rounded-full h-2">
+                            <div 
+                              className={`h-2 rounded-full ${
+                                isPassed ? 'bg-green-400' : 
+                                isInProgress ? 'bg-yellow-400' :
+                                remainingAttempts > 0 ? 'bg-blue-400' : 'bg-red-400'
+                              }`}
+                              style={{ width: `${Math.min((attemptCount / maxAttempts) * 100, 100)}%` }}
+                            ></div>
                           </div>
                         </div>
                       ) : (
@@ -628,41 +668,47 @@ const Dashboard = () => {
                       {!isPassed && canAttempt && remainingAttempts > 0 && (
                         <Link
                           to={`/attend-exam/${exam._id || exam.examId}`}
-                          className={`px-3 py-1 rounded text-sm transition mr-2 ${
+                          className={`px-4 py-2 rounded text-sm font-medium transition mr-2 inline-block ${
                             examStatus.status === 'not-attempted' 
                               ? 'bg-blue-600 text-white hover:bg-blue-700'
+                              : isInProgress
+                              ? 'bg-yellow-600 text-white hover:bg-yellow-700'
                               : 'bg-green-600 text-white hover:bg-green-700'
                           }`}
                         >
                           {examStatus.status === 'not-attempted' ? 'Start Exam' : 
-                           isInProgress ? 'Continue Exam' : 'Take Exam Again'}
+                           isInProgress ? 'Continue Exam' : 'Retake Exam'}
                         </Link>
                       )}
                       
-                      {/* Show detailed status messages with userStatus data */}
-                      {isPassed && (
-                        <div className="text-green-300 text-sm font-medium">
-                          ✅ Exam completed successfully! Best Score: {bestPercentage || bestScore}%
-                        </div>
-                      )}
+                      {/* View Details Button */}
+                      <Link
+                        to={`/exam-details/${exam._id || exam.examId}`}
+                        className="px-4 py-2 rounded text-sm font-medium bg-gray-600 text-white hover:bg-gray-700 transition inline-block"
+                      >
+                        View Details
+                      </Link>
                       
-                      {!canAttempt && !isPassed && (
-                        <div className="text-red-300 text-sm font-medium">
-                          ❌ Maximum attempts reached ({attemptCount}/3)
-                        </div>
-                      )}
-                      
-                      {!isPassed && canAttempt && remainingAttempts === 0 && attemptCount > 0 && (
-                        <div className="text-yellow-300 text-sm font-medium">
-                          ⚠️ All attempts used - Contact administrator if needed
-                        </div>
-                      )}
-                      
-                      {isInProgress && (
-                        <div className="text-yellow-300 text-sm font-medium mt-2">
-                          ⏳ You have an exam in progress - Click "Continue Exam" to resume
-                        </div>
-                      )}
+                      {/* Status Messages */}
+                      <div className="mt-3">
+                        {isPassed && (
+                          <div className="text-green-300 text-sm font-medium">
+                            ✅ Exam completed successfully!
+                          </div>
+                        )}
+                        
+                        {!canAttempt && !isPassed && (
+                          <div className="text-red-300 text-sm font-medium">
+                            ❌ Maximum attempts reached ({attemptCount}/{maxAttempts})
+                          </div>
+                        )}
+                        
+                        {isInProgress && (
+                          <div className="text-yellow-300 text-sm font-medium">
+                            ⏳ You have an exam in progress
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
