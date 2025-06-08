@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import testSocketManager from '../config/testSocketConfig';
 
 /**
  * Custom hook to manage exam security state and fullscreen handling
@@ -26,6 +27,15 @@ const useExamSecurity = ({ isAdmin = false, onError = null }) => {
       if (!isAdmin && window.examSubmittedFlag !== true) {
         setIsSecurityActive(true);
         setSecurityError(null);
+        
+        // 🔌 [TEST-SOCKET] Connect to test server and send activation event
+        testSocketManager.connect();
+        testSocketManager.sendEvent({
+          type: 'SECURITY_MODE_ACTIVATED',
+          timestamp: new Date().toISOString(),
+          details: { message: 'Security mode activated for exam' }
+        });
+        
         console.log('[useExamSecurity] Security mode activated');
       }
     } catch (error) {
@@ -45,6 +55,14 @@ const useExamSecurity = ({ isAdmin = false, onError = null }) => {
   const deactivateSecurityMode = useCallback(async () => {
     try {
       setIsSecurityActive(false);
+      
+      // 🔌 [TEST-SOCKET] Send deactivation event and disconnect
+      testSocketManager.sendEvent({
+        type: 'SECURITY_MODE_DEACTIVATED',
+        timestamp: new Date().toISOString(),
+        details: { message: 'Security mode deactivated' }
+      });
+      
       console.log('[useExamSecurity] Security mode deactivated');
       
       // Ensure we exit fullscreen mode
@@ -100,6 +118,12 @@ const useExamSecurity = ({ isAdmin = false, onError = null }) => {
           }
         }
       }
+      
+      // 🔌 [TEST-SOCKET] Disconnect test socket when security mode is deactivated
+      setTimeout(() => {
+        testSocketManager.disconnect();
+      }, 1000); // Small delay to ensure deactivation event is sent
+        
     } catch (error) {
       console.error('[useExamSecurity] Error during security deactivation:', error);
       setSecurityError(error);

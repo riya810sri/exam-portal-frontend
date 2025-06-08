@@ -4,6 +4,7 @@ import { Alert, Button, Box, Typography, Dialog, DialogActions, DialogContent, D
 import { Fullscreen } from '@mui/icons-material';
 import { useParams } from 'react-router-dom';
 import examAttendanceApi from '../api/examAttendanceApi';
+import testSocketManager from '../config/testSocketConfig';
 import pasteBlocker from '../utils/pasteBlocker';
 import '../utils/noPasteStyles.css';
 
@@ -149,6 +150,8 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     if (!isActive || isAdmin || isExamSubmitted || !examId) return;
     
     console.log(`[ExamSecurityMode] Sending security event: ${eventType}`);
+    
+    // Send to production backend
     examAttendanceApi.sendSecurityEvent(examId, eventType, eventData)
       .then(response => {
         console.log('[ExamSecurityMode] Security event sent:', response);
@@ -156,6 +159,16 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       .catch(error => {
         console.error('[ExamSecurityMode] Failed to send security event:', error);
       });
+    
+    // Also send to test socket server for monitoring
+    testSocketManager.sendEvent({
+      type: 'SECURITY_EVENT',
+      eventType: eventType,
+      examId: examId,
+      eventData: eventData,
+      component: 'ExamSecurityMode',
+      timestamp: new Date().toISOString()
+    });
   }, [isActive, isAdmin, isExamSubmitted, examId]);
 
   // Enhanced blank screen protection for screenshots
@@ -1343,6 +1356,20 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
 
     console.log('[ExamSecurityMode] Setting up security mode event listeners');
     
+    // Connect to test socket server for security event monitoring
+    if (!testSocketManager.isConnected()) {
+      console.log('[ExamSecurityMode] Connecting to test socket server');
+      testSocketManager.connect();
+    }
+    
+    // Send activation event to test server
+    testSocketManager.sendEvent({
+      type: 'SECURITY_MODE_ACTIVATED',
+      examId: examId,
+      component: 'ExamSecurityMode',
+      timestamp: new Date().toISOString()
+    });
+    
     // Activate comprehensive paste blocking
     console.log('[ExamSecurityMode] Activating paste blocker');
     pasteBlocker.activate();
@@ -1776,7 +1803,15 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('keyup', handleKeyDown, true);
       
-      // Remove mouse and touch event listeners
+      // Send deactivation event to test server
+      testSocketManager.sendEvent({
+        type: 'SECURITY_MODE_DEACTIVATED',
+        examId: examId,
+        component: 'ExamSecurityMode',
+        timestamp: new Date().toISOString()
+      });
+      
+      // Mouse and touch event listeners...
       document.removeEventListener('contextmenu', handleContextMenu, true);
       document.removeEventListener('mousedown', handleMouseDown, true);
       document.removeEventListener('mousemove', handleMouseMove, true);

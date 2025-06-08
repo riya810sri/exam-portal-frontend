@@ -8,6 +8,15 @@ import SessionConflictModal from '../components/SessionConflictModal';
 import useSessionConflict from '../hooks/useSessionConflict';
 import { styled } from '@mui/material/styles';
 
+// 🔌 [TEST-SOCKET] Import test socket configuration
+import { 
+  initTestSocket, 
+  disconnectTestSocket, 
+  sendTestSecurityEvent, 
+  TEST_SECURITY_EVENTS,
+  isTestSocketConnected
+} from '../config/testSocketConfig';
+
 // MUI components for better UI
 import {
   Box, Card, CardContent, Typography, Button, CircularProgress,
@@ -220,7 +229,16 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const setCurrentIndexAndScroll = useCallback((index) => {
     setCurrentIndex(index);
     scrollToQuestion(index);
-  }, [scrollToQuestion]);
+    
+    // 🔌 [TEST-SOCKET] Send question navigation event
+    sendTestSecurityEvent(TEST_SECURITY_EVENTS.QUESTION_NAVIGATE, {
+      examId,
+      fromQuestionIndex: currentIndex + 1,
+      toQuestionIndex: index + 1,
+      totalQuestions: questions.length,
+      timestamp: new Date().toISOString()
+    });
+  }, [scrollToQuestion, currentIndex, examId, questions.length]);
 
   // Handle question navigation for paginated API
   const handleQuestionNavigation = useCallback(async (targetIndex) => {
@@ -412,13 +430,30 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   useEffect(() => {
     if (!isAdmin && examId && !examCompleted) {
       activateSecurityMode();
+      
+      // 🔌 [TEST-SOCKET] Initialize test socket for security event monitoring
+      console.log('🔌 [TEST-SOCKET] Initializing test socket for security monitoring');
+      initTestSocket();
+      
+      // Send exam start event
+      sendTestSecurityEvent(TEST_SECURITY_EVENTS.EXAM_START, {
+        examId,
+        examTitle: examTitle || 'Unknown Exam',
+        isNewAttempt,
+        timestamp: new Date().toISOString()
+      });
     }
+    
     return () => {
       if (!isAdmin) {
         deactivateSecurityMode();
+        
+        // 🔌 [TEST-SOCKET] Disconnect test socket when security mode is deactivated
+        console.log('🔌 [TEST-SOCKET] Disconnecting test socket');
+        disconnectTestSocket();
       }
     };
-  }, [isAdmin, examId, examCompleted, activateSecurityMode, deactivateSecurityMode]);
+  }, [isAdmin, examId, examCompleted, activateSecurityMode, deactivateSecurityMode, examTitle, isNewAttempt]);
 
   // 🆕 [ENHANCED] Enhanced startExamSession with conflict detection
   const startExamSession = useCallback(async () => {
@@ -943,6 +978,15 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       ...prev,
       [questionId]: answer,
     }));
+    
+    // 🔌 [TEST-SOCKET] Send answer change event
+    sendTestSecurityEvent(TEST_SECURITY_EVENTS.ANSWER_SUBMIT, {
+      examId,
+      questionId,
+      answer,
+      currentQuestionIndex: currentIndex + 1,
+      timestamp: new Date().toISOString()
+    });
     
     // If this question was previously skipped, remove it from skipped list
     if (skippedQuestions[questionId]) {
@@ -1527,9 +1571,26 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   // Add security violation handler
   const handleSecurityViolation = useCallback(() => {
     violationRef.current += 1;
+    
+    // 🔌 [TEST-SOCKET] Send security violation event to test server
+    sendTestSecurityEvent(TEST_SECURITY_EVENTS.SECURITY_VIOLATION, {
+      violationCount: violationRef.current,
+      maxViolations: MAX_VIOLATIONS,
+      examId,
+      currentQuestionIndex: currentIndex + 1,
+      totalQuestions: questions.length
+    });
+    
     if (violationRef.current > MAX_VIOLATIONS) {
       // Clear localStorage questions and exam data
       console.log('[SECURITY VIOLATION] Clearing localStorage due to excessive violations');
+      
+      // 🔌 [TEST-SOCKET] Send max violations reached event
+      sendTestSecurityEvent(TEST_SECURITY_EVENTS.MAX_VIOLATIONS_REACHED, {
+        violationCount: violationRef.current,
+        examId,
+        autoSubmitTriggered: true
+      });
       
       // Clear exam-related data from localStorage
       const keysToRemove = [];
@@ -1567,6 +1628,13 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
         console.error('[SECURITY VIOLATION] Error clearing exam session data:', error);
       }
       
+      // 🔌 [TEST-SOCKET] Send exam auto-submit event
+      sendTestSecurityEvent(TEST_SECURITY_EVENTS.EXAM_AUTO_SUBMIT, {
+        reason: 'excessive_security_violations',
+        violationCount: violationRef.current,
+        examId
+      });
+      
       // Auto submit exam immediately after exceeding max violations
       handleSubmit();
       alert("Due to excessive security violations, your exam has been automatically submitted and exam data has been cleared.");
@@ -1580,35 +1648,183 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     } else {
       alert(`Security violation detected! Warning ${violationRef.current}/${MAX_VIOLATIONS}`);
     }
-  }, [handleSubmit]);
+  }, [handleSubmit, examId, currentIndex, questions.length]);
 
   // Add security violation listener
   useEffect(() => {
     if (!isAdmin && !examCompleted) {
       const handleCopy = (e) => {
         e.preventDefault();
+        // 🔌 [TEST-SOCKET] Send copy attempt event
+        sendTestSecurityEvent(TEST_SECURITY_EVENTS.COPY_ATTEMPT, {
+          examId,
+          currentQuestionIndex: currentIndex + 1,
+          timestamp: new Date().toISOString()
+        });
+        handleSecurityViolation();
+      };
+
+      const handlePaste = (e) => {
+        e.preventDefault();
+        // 🔌 [TEST-SOCKET] Send paste attempt event
+        sendTestSecurityEvent(TEST_SECURITY_EVENTS.PASTE_ATTEMPT, {
+          examId,
+          currentQuestionIndex: currentIndex + 1,
+          timestamp: new Date().toISOString()
+        });
+        handleSecurityViolation();
+      };
+
+      const handleCut = (e) => {
+        e.preventDefault();
+        // 🔌 [TEST-SOCKET] Send cut attempt event
+        sendTestSecurityEvent(TEST_SECURITY_EVENTS.CUT_ATTEMPT, {
+          examId,
+          currentQuestionIndex: currentIndex + 1,
+          timestamp: new Date().toISOString()
+        });
         handleSecurityViolation();
       };
 
       const handleFullscreenChange = () => {
         if (!document.fullscreenElement) {
+          // 🔌 [TEST-SOCKET] Send fullscreen exit event
+          sendTestSecurityEvent(TEST_SECURITY_EVENTS.FULLSCREEN_EXIT, {
+            examId,
+            currentQuestionIndex: currentIndex + 1,
+            timestamp: new Date().toISOString()
+          });
+          handleSecurityViolation();
+        } else {
+          // 🔌 [TEST-SOCKET] Send fullscreen enter event
+          sendTestSecurityEvent(TEST_SECURITY_EVENTS.FULLSCREEN_ENTER, {
+            examId,
+            currentQuestionIndex: currentIndex + 1,
+            timestamp: new Date().toISOString()
+          });
+        }
+      };
+
+      const handleVisibilityChange = () => {
+        if (document.hidden) {
+          // 🔌 [TEST-SOCKET] Send visibility change (tab switch) event
+          sendTestSecurityEvent(TEST_SECURITY_EVENTS.TAB_SWITCH, {
+            examId,
+            currentQuestionIndex: currentIndex + 1,
+            hidden: true,
+            timestamp: new Date().toISOString()
+          });
+          handleSecurityViolation();
+        } else {
+          // 🔌 [TEST-SOCKET] Send visibility change (tab focus) event
+          sendTestSecurityEvent(TEST_SECURITY_EVENTS.WINDOW_FOCUS, {
+            examId,
+            currentQuestionIndex: currentIndex + 1,
+            hidden: false,
+            timestamp: new Date().toISOString()
+          });
+        }
+      };
+
+      const handleWindowBlur = () => {
+        // 🔌 [TEST-SOCKET] Send window blur event
+        sendTestSecurityEvent(TEST_SECURITY_EVENTS.WINDOW_BLUR, {
+          examId,
+          currentQuestionIndex: currentIndex + 1,
+          timestamp: new Date().toISOString()
+        });
+        handleSecurityViolation();
+      };
+
+      const handleContextMenu = (e) => {
+        e.preventDefault();
+        // 🔌 [TEST-SOCKET] Send context menu attempt event
+        sendTestSecurityEvent(TEST_SECURITY_EVENTS.CONTEXT_MENU_ATTEMPT, {
+          examId,
+          currentQuestionIndex: currentIndex + 1,
+          timestamp: new Date().toISOString()
+        });
+        handleSecurityViolation();
+      };
+
+      const handleKeyDown = (e) => {
+        // Detect various key combinations
+        if (e.key === 'PrintScreen' || e.key === 'F12') {
+          e.preventDefault();
+          const eventType = e.key === 'PrintScreen' ? 
+            TEST_SECURITY_EVENTS.PRINT_SCREEN_ATTEMPT : 
+            TEST_SECURITY_EVENTS.F12_ATTEMPT;
+          
+          // 🔌 [TEST-SOCKET] Send key press event
+          sendTestSecurityEvent(eventType, {
+            examId,
+            currentQuestionIndex: currentIndex + 1,
+            key: e.key,
+            timestamp: new Date().toISOString()
+          });
+          handleSecurityViolation();
+        }
+
+        // Detect Alt+Tab
+        if (e.altKey && e.key === 'Tab') {
+          e.preventDefault();
+          // 🔌 [TEST-SOCKET] Send alt+tab attempt event
+          sendTestSecurityEvent(TEST_SECURITY_EVENTS.ALT_TAB_ATTEMPT, {
+            examId,
+            currentQuestionIndex: currentIndex + 1,
+            timestamp: new Date().toISOString()
+          });
+          handleSecurityViolation();
+        }
+
+        // Detect Ctrl+Shift+I (Developer Tools)
+        if (e.ctrlKey && e.shiftKey && e.key === 'I') {
+          e.preventDefault();
+          // 🔌 [TEST-SOCKET] Send dev tools attempt event
+          sendTestSecurityEvent(TEST_SECURITY_EVENTS.CTRL_SHIFT_I_ATTEMPT, {
+            examId,
+            currentQuestionIndex: currentIndex + 1,
+            timestamp: new Date().toISOString()
+          });
+          handleSecurityViolation();
+        }
+
+        // Detect Ctrl+A (Select All)
+        if (e.ctrlKey && e.key === 'a') {
+          e.preventDefault();
+          // 🔌 [TEST-SOCKET] Send select all attempt event
+          sendTestSecurityEvent(TEST_SECURITY_EVENTS.SELECT_ALL_ATTEMPT, {
+            examId,
+            currentQuestionIndex: currentIndex + 1,
+            timestamp: new Date().toISOString()
+          });
           handleSecurityViolation();
         }
       };
 
+      // Add all event listeners
       document.addEventListener('copy', handleCopy);
-      document.addEventListener('paste', handleCopy);
-      document.addEventListener('cut', handleCopy);
+      document.addEventListener('paste', handlePaste);
+      document.addEventListener('cut', handleCut);
       document.addEventListener('fullscreenchange', handleFullscreenChange);
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      document.addEventListener('contextmenu', handleContextMenu);
+      document.addEventListener('keydown', handleKeyDown);
+      window.addEventListener('blur', handleWindowBlur);
 
       return () => {
+        // Clean up all event listeners
         document.removeEventListener('copy', handleCopy);
-        document.removeEventListener('paste', handleCopy);
-        document.removeEventListener('cut', handleCopy);
+        document.removeEventListener('paste', handlePaste);
+        document.removeEventListener('cut', handleCut);
         document.removeEventListener('fullscreenchange', handleFullscreenChange);
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        document.removeEventListener('contextmenu', handleContextMenu);
+        document.removeEventListener('keydown', handleKeyDown);
+        window.removeEventListener('blur', handleWindowBlur);
       };
     }
-  }, [isAdmin, examCompleted, handleSecurityViolation]);
+  }, [isAdmin, examCompleted, handleSecurityViolation, examId, currentIndex]);
 
   // Synchronized scrolling between question numbers and content
   useEffect(() => {

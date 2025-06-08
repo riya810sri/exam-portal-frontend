@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Direct Socket Test</title>
+</head>
+<body>
+    <h1>Direct Socket Connection Test</h1>
+    <div id="output"></div>
+    
+    <script>
+        const output = document.getElementById('output');
+        
+        function log(message) {
+            output.innerHTML += message + '<br>';
+            console.log(message);
+        }
+        
+        log('🧪 Starting direct socket test...');
+        
+        try {
+            const socket = new WebSocket('ws://localhost:50505');
+            
+            socket.onopen = () => {
+                log('✅ Socket connected successfully!');
+                
+                // Send a test event
+                const event = {
+                    type: 'DIRECT_TEST',
+                    message: 'Direct connection test from HTML',
+                    timestamp: new Date().toISOString(),
+                    source: 'direct-test'
+                };
+                
+                socket.send(JSON.stringify(event));
+                log('📤 Test event sent: ' + JSON.stringify(event));
+            };
+            
+            socket.onmessage = (event) => {
+                log('📨 Received: ' + event.data);
+            };
+            
+            socket.onclose = (event) => {
+                log('🔌 Connection closed: ' + event.code);
+            };
+            
+            socket.onerror = (error) => {
+                log('❌ Socket error: ' + error);
+            };
+            
+        } catch (error) {
+            log('❌ Failed to create socket: ' + error);
+        }
+    </script>
+</body>
+</html>

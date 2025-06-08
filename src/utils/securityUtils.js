@@ -1,4 +1,5 @@
 import examAttendanceApi from '../api/examAttendanceApi';
+import testSocketManager from '../config/testSocketConfig';
 
 /**
  * Utility functions for security features
@@ -26,6 +27,15 @@ const securityUtils = {
         },
         source: 'CLIENT'
       };
+      
+      // 🔌 [TEST-SOCKET] Send to test server via socket
+      testSocketManager.sendEvent({
+        type: 'SECURITY_EVENT',
+        examId,
+        eventType,
+        ...eventData,
+        timestamp: new Date().toISOString()
+      });
       
       const result = await examAttendanceApi.reportSecurityEvent(examId, eventData);
       return { success: true, data: result.data };
