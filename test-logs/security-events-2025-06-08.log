@@ -7444,3 +7444,309 @@
   "totalClients": 0,
   "sessionDuration": 1192
 }
+[2025-06-08T12:46:07.213Z] ✅ New client connected: client-1749386767213-8qat2qqjk
+{
+  "totalClients": 1,
+  "clientInfo": {
+    "id": "client-1749386767213-8qat2qqjk",
+    "connectedAt": "2025-06-08T12:46:07.213Z",
+    "remoteAddress": "127.0.0.1"
+  }
+}
+[2025-06-08T12:46:07.218Z] 🔔 Security Event Received from client-1749386767213-8qat2qqjk:
+{
+  "type": "DIRECT_TEST",
+  "message": "Direct test from Node.js client",
+  "timestamp": "2025-06-08T12:46:07.216Z",
+  "source": "direct-node-test",
+  "eventId": "test-001"
+}
+[2025-06-08T12:46:08.219Z] 🔔 Security Event Received from client-1749386767213-8qat2qqjk:
+{
+  "type": "SECURITY_EVENT",
+  "eventType": "TEST_KEYBOARD_VIOLATION",
+  "timestamp": "2025-06-08T12:46:08.218Z",
+  "source": "direct-node-test",
+  "eventId": "test-002",
+  "details": {
+    "key": "F12",
+    "violationType": "DEV_TOOLS"
+  }
+}
+[2025-06-08T12:46:09.219Z] 🔔 Security Event Received from client-1749386767213-8qat2qqjk:
+{
+  "type": "EXAM_EVENT",
+  "eventType": "EXAM_START",
+  "timestamp": "2025-06-08T12:46:09.218Z",
+  "source": "direct-node-test",
+  "eventId": "test-003",
+  "examId": "test-exam-123",
+  "userId": "test-user-456"
+}
+[2025-06-08T12:46:10.228Z] ❌ Client disconnected: client-1749386767213-8qat2qqjk
+{
+  "totalClients": 0,
+  "sessionDuration": 3015
+}
+[2025-06-08T12:46:24.380Z] ✅ New client connected: client-1749386784380-es48xj4vj
+{
+  "totalClients": 1,
+  "clientInfo": {
+    "id": "client-1749386784380-es48xj4vj",
+    "connectedAt": "2025-06-08T12:46:24.380Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:24.437Z] ✅ New client connected: client-1749386784437-deqlu8j16
+{
+  "totalClients": 2,
+  "clientInfo": {
+    "id": "client-1749386784437-deqlu8j16",
+    "connectedAt": "2025-06-08T12:46:24.437Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:24.476Z] ✅ New client connected: client-1749386784476-oahdks582
+{
+  "totalClients": 3,
+  "clientInfo": {
+    "id": "client-1749386784476-oahdks582",
+    "connectedAt": "2025-06-08T12:46:24.476Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:24.838Z] ❌ Client disconnected: client-1749386784476-oahdks582
+{
+  "totalClients": 2,
+  "sessionDuration": 362
+}
+[2025-06-08T12:46:24.842Z] ✅ New client connected: client-1749386784842-mpyvb8tbz
+{
+  "totalClients": 3,
+  "clientInfo": {
+    "id": "client-1749386784842-mpyvb8tbz",
+    "connectedAt": "2025-06-08T12:46:24.842Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:24.848Z] ✅ New client connected: client-1749386784848-mkuswr8ni
+{
+  "totalClients": 4,
+  "clientInfo": {
+    "id": "client-1749386784848-mkuswr8ni",
+    "connectedAt": "2025-06-08T12:46:24.848Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:24.853Z] ✅ New client connected: client-1749386784853-36a69o1qw
+{
+  "totalClients": 5,
+  "clientInfo": {
+    "id": "client-1749386784853-36a69o1qw",
+    "connectedAt": "2025-06-08T12:46:24.853Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:25.158Z] 🔔 Security Event Received from client-1749386784853-36a69o1qw:
+{
+  "type": "CONNECTION",
+  "message": "Test socket connected",
+  "timestamp": "2025-06-08T12:46:25.152Z",
+  "source": "exam-portal-frontend",
+  "sessionId": "6845242abd2b61f8b3b00a9e",
+  "userId": "6839f70ec1224dddba8b1111",
+  "examId": "unknown"
+}
+[2025-06-08T12:46:25.530Z] ❌ Client disconnected: client-1749386784853-36a69o1qw
+{
+  "totalClients": 4,
+  "sessionDuration": 677
+}
+[2025-06-08T12:46:25.531Z] ❌ Client disconnected: client-1749386784380-es48xj4vj
+{
+  "totalClients": 3,
+  "sessionDuration": 1151
+}
+[2025-06-08T12:46:25.539Z] ❌ Client disconnected: client-1749386784437-deqlu8j16
+{
+  "totalClients": 2,
+  "sessionDuration": 1102
+}
+[2025-06-08T12:46:25.539Z] ❌ Client disconnected: client-1749386784848-mkuswr8ni
+{
+  "totalClients": 1,
+  "sessionDuration": 691
+}
+[2025-06-08T12:46:25.540Z] ❌ Client disconnected: client-1749386784842-mpyvb8tbz
+{
+  "totalClients": 0,
+  "sessionDuration": 698
+}
+[2025-06-08T12:46:25.703Z] ✅ New client connected: client-1749386785702-ix7bklmio
+{
+  "totalClients": 1,
+  "clientInfo": {
+    "id": "client-1749386785702-ix7bklmio",
+    "connectedAt": "2025-06-08T12:46:25.702Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:25.709Z] ✅ New client connected: client-1749386785709-9u5dmy110
+{
+  "totalClients": 2,
+  "clientInfo": {
+    "id": "client-1749386785709-9u5dmy110",
+    "connectedAt": "2025-06-08T12:46:25.709Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:26.058Z] ❌ Client disconnected: client-1749386785709-9u5dmy110
+{
+  "totalClients": 1,
+  "sessionDuration": 349
+}
+[2025-06-08T12:46:26.394Z] ❌ Client disconnected: client-1749386785702-ix7bklmio
+{
+  "totalClients": 0,
+  "sessionDuration": 692
+}
+[2025-06-08T12:46:30.452Z] ✅ New client connected: client-1749386790451-olokb94my
+{
+  "totalClients": 1,
+  "clientInfo": {
+    "id": "client-1749386790451-olokb94my",
+    "connectedAt": "2025-06-08T12:46:30.452Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:30.483Z] ✅ New client connected: client-1749386790483-morw5snoc
+{
+  "totalClients": 2,
+  "clientInfo": {
+    "id": "client-1749386790483-morw5snoc",
+    "connectedAt": "2025-06-08T12:46:30.483Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:30.506Z] ✅ New client connected: client-1749386790506-dku4flpd6
+{
+  "totalClients": 3,
+  "clientInfo": {
+    "id": "client-1749386790506-dku4flpd6",
+    "connectedAt": "2025-06-08T12:46:30.506Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:30.946Z] ❌ Client disconnected: client-1749386790506-dku4flpd6
+{
+  "totalClients": 2,
+  "sessionDuration": 440
+}
+[2025-06-08T12:46:30.950Z] ✅ New client connected: client-1749386790950-vtjzinr62
+{
+  "totalClients": 3,
+  "clientInfo": {
+    "id": "client-1749386790950-vtjzinr62",
+    "connectedAt": "2025-06-08T12:46:30.950Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:30.957Z] ✅ New client connected: client-1749386790957-rl44bhewa
+{
+  "totalClients": 4,
+  "clientInfo": {
+    "id": "client-1749386790957-rl44bhewa",
+    "connectedAt": "2025-06-08T12:46:30.957Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:30.974Z] ✅ New client connected: client-1749386790974-6yq541g0e
+{
+  "totalClients": 5,
+  "clientInfo": {
+    "id": "client-1749386790974-6yq541g0e",
+    "connectedAt": "2025-06-08T12:46:30.974Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:31.381Z] 🔔 Security Event Received from client-1749386790974-6yq541g0e:
+{
+  "type": "CONNECTION",
+  "message": "Test socket connected",
+  "timestamp": "2025-06-08T12:46:31.381Z",
+  "source": "exam-portal-frontend",
+  "sessionId": "6845242abd2b61f8b3b00a9e",
+  "userId": "6839f70ec1224dddba8b1111",
+  "examId": "unknown"
+}
+[2025-06-08T12:46:31.650Z] ❌ Client disconnected: client-1749386790483-morw5snoc
+{
+  "totalClients": 4,
+  "sessionDuration": 1167
+}
+[2025-06-08T12:46:31.650Z] ❌ Client disconnected: client-1749386790957-rl44bhewa
+{
+  "totalClients": 3,
+  "sessionDuration": 693
+}
+[2025-06-08T12:46:31.651Z] ❌ Client disconnected: client-1749386790451-olokb94my
+{
+  "totalClients": 2,
+  "sessionDuration": 1199
+}
+[2025-06-08T12:46:31.651Z] ❌ Client disconnected: client-1749386790974-6yq541g0e
+{
+  "totalClients": 1,
+  "sessionDuration": 677
+}
+[2025-06-08T12:46:31.651Z] ❌ Client disconnected: client-1749386790950-vtjzinr62
+{
+  "totalClients": 0,
+  "sessionDuration": 701
+}
+[2025-06-08T12:46:31.750Z] ✅ New client connected: client-1749386791750-nkr9x0rh7
+{
+  "totalClients": 1,
+  "clientInfo": {
+    "id": "client-1749386791750-nkr9x0rh7",
+    "connectedAt": "2025-06-08T12:46:31.750Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:31.755Z] ✅ New client connected: client-1749386791755-t23rsg3qh
+{
+  "totalClients": 2,
+  "clientInfo": {
+    "id": "client-1749386791755-t23rsg3qh",
+    "connectedAt": "2025-06-08T12:46:31.755Z",
+    "remoteAddress": "127.0.0.1",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:139.0) Gecko/20100101 Firefox/139.0"
+  }
+}
+[2025-06-08T12:46:32.108Z] ❌ Client disconnected: client-1749386791755-t23rsg3qh
+{
+  "totalClients": 1,
+  "sessionDuration": 353
+}
+[2025-06-08T12:46:32.431Z] ❌ Client disconnected: client-1749386791750-nkr9x0rh7
+{
+  "totalClients": 0,
+  "sessionDuration": 681
+}
+[2025-06-08T12:46:36.084Z] 🛑 Shutting down test server...
+[2025-06-08T12:46:36.085Z] ✅ Test server shut down complete
