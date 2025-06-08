@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Socket Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; background: #f0f0f0; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; }
+        button { padding: 10px 20px; margin: 5px; border: none; border-radius: 4px; background: #007acc; color: white; cursor: pointer; }
+        button:hover { background: #005a9e; }
+        .output { background: #f8f9fa; border: 1px solid #ddd; padding: 15px; margin: 10px 0; font-family: monospace; font-size: 12px; max-height: 400px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Quick Socket Test</h1>
+        <p>Test WebSocket connection to localhost:50505</p>
+        
+        <button onclick="testConnection()">Test Connection</button>
+        <button onclick="sendTestEvent()">Send Test Event</button>
+        <button onclick="sendSecurityEvent()">Send Security Event</button>
+        <button onclick="clearOutput()">Clear</button>
+        
+        <div id="output" class="output">Ready to test...\n</div>
+    </div>
+
+    <script>
+        let socket = null;
+        
+        function log(message) {
+            const output = document.getElementById('output');
+            const timestamp = new Date().toLocaleTimeString();
+            output.innerHTML += `[${timestamp}] ${message}\n`;
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function testConnection() {
+            log('🔌 Connecting to ws://localhost:50505...');
+            
+            if (socket) {
+                socket.close();
+            }
+            
+            socket = new WebSocket('ws://localhost:50505');
+            
+            socket.onopen = function() {
+                log('✅ Connected successfully!');
+            };
+            
+            socket.onmessage = function(event) {
+                log(`📥 Received: ${event.data}`);
+            };
+            
+            socket.onerror = function(error) {
+                log(`❌ Error: ${error}`);
+            };
+            
+            socket.onclose = function() {
+                log('🔌 Connection closed');
+            };
+        }
+
+        function sendTestEvent() {
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                log('❌ Not connected! Click "Test Connection" first.');
+                return;
+            }
+            
+            const event = {
+                type: 'QUICK_TEST',
+                message: 'Quick test from browser',
+                timestamp: new Date().toISOString(),
+                source: 'quick-test-page'
+            };
+            
+            socket.send(JSON.stringify(event));
+            log(`📤 Sent: ${JSON.stringify(event)}`);
+        }
+
+        function sendSecurityEvent() {
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                log('❌ Not connected! Click "Test Connection" first.');
+                return;
+            }
+            
+            const event = {
+                type: 'SECURITY_VIOLATION',
+                data: {
+                    violationType: 'TAB_SWITCH',
+                    severity: 'HIGH',
+                    description: 'Quick test security violation',
+                    timestamp: new Date().toISOString()
+                },
+                source: 'quick-test-page'
+            };
+            
+            socket.send(JSON.stringify(event));
+            log(`🚨 Sent security event: ${JSON.stringify(event)}`);
+        }
+
+        function clearOutput() {
+            document.getElementById('output').innerHTML = 'Output cleared...\n';
+        }
+
+        // Auto-connect on load
+        window.addEventListener('load', testConnection);
+    </script>
+</body>
+</html>
