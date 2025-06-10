@@ -431,26 +431,61 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     if (!isAdmin && examId && !examCompleted) {
       activateSecurityMode();
       
-      // 🔌 [TEST-SOCKET] Initialize test socket for security event monitoring
-      console.log('🔌 [TEST-SOCKET] Initializing test socket for security monitoring');
-      initTestSocket();
+      // 🔌 [INTEGRATED] Use existing examMonitor for comprehensive monitoring
+      console.log('🔌 [INTEGRATED] Starting comprehensive exam monitoring');
+      examMonitor.startMonitoring(examId);
       
-      // Send exam start event
-      sendTestSecurityEvent(TEST_SECURITY_EVENTS.EXAM_START, {
-        examId,
-        examTitle: examTitle || 'Unknown Exam',
-        isNewAttempt,
-        timestamp: new Date().toISOString()
-      });
+      // 🔌 [INTEGRATED] Send exam start event via testSocketManager (already connected by useExamSecurity)
+      const sendExamStartEvent = () => {
+        console.log('🎯 [INTEGRATED] Sending EXAM_START event via testSocketManager');
+        const success = testSocketManager.sendEvent({
+          type: 'EXAM_START',
+          examId,
+          examTitle: examTitle || 'Unknown Exam',
+          isNewAttempt,
+          timestamp: new Date().toISOString(),
+          component: 'QuestionList'
+        });
+        
+        if (!success) {
+          console.warn('⚠️ [INTEGRATED] EXAM_START event failed to send');
+          // Retry connection and send
+          testSocketManager.connect();
+          setTimeout(() => {
+            testSocketManager.sendEvent({
+              type: 'EXAM_START',
+              examId,
+              examTitle: examTitle || 'Unknown Exam',
+              isNewAttempt,
+              timestamp: new Date().toISOString(),
+              component: 'QuestionList'
+            });
+          }, 2000);
+        }
+      };
+      
+      // Send exam start event after security mode is activated
+      setTimeout(sendExamStartEvent, 1000);
     }
     
     return () => {
       if (!isAdmin) {
         deactivateSecurityMode();
         
-        // 🔌 [TEST-SOCKET] Disconnect test socket when security mode is deactivated
-        console.log('🔌 [TEST-SOCKET] Disconnecting test socket');
-        disconnectTestSocket();
+        // 🔌 [INTEGRATED] Stop exam monitoring
+        console.log('🔌 [INTEGRATED] Stopping exam monitoring');
+        examMonitor.stopMonitoring();
+        
+        // 🔌 [INTEGRATED] Send exam end event via testSocketManager
+        if (testSocketManager.isConnected()) {
+          testSocketManager.sendEvent({
+            type: 'EXAM_END',
+            examId,
+            examTitle: examTitle || 'Unknown Exam',
+            timestamp: new Date().toISOString(),
+            component: 'QuestionList'
+          });
+        }
       }
     };
   }, [isAdmin, examId, examCompleted, activateSecurityMode, deactivateSecurityMode, examTitle, isNewAttempt]);
@@ -1655,9 +1690,8 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     if (!isAdmin && !examCompleted) {
       const handleCopy = (e) => {
         e.preventDefault();
-        // 🔌 [TEST-SOCKET] Send copy attempt event
-        sendTestSecurityEvent(TEST_SECURITY_EVENTS.COPY_ATTEMPT, {
-          examId,
+        // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+        securityUtils.reportSecurityEvent(examId, 'COPY_ATTEMPT', {
           currentQuestionIndex: currentIndex + 1,
           timestamp: new Date().toISOString()
         });
@@ -1666,9 +1700,8 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
 
       const handlePaste = (e) => {
         e.preventDefault();
-        // 🔌 [TEST-SOCKET] Send paste attempt event
-        sendTestSecurityEvent(TEST_SECURITY_EVENTS.PASTE_ATTEMPT, {
-          examId,
+        // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+        securityUtils.reportSecurityEvent(examId, 'PASTE_ATTEMPT', {
           currentQuestionIndex: currentIndex + 1,
           timestamp: new Date().toISOString()
         });
@@ -1677,9 +1710,8 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
 
       const handleCut = (e) => {
         e.preventDefault();
-        // 🔌 [TEST-SOCKET] Send cut attempt event
-        sendTestSecurityEvent(TEST_SECURITY_EVENTS.CUT_ATTEMPT, {
-          examId,
+        // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+        securityUtils.reportSecurityEvent(examId, 'CUT_ATTEMPT', {
           currentQuestionIndex: currentIndex + 1,
           timestamp: new Date().toISOString()
         });
@@ -1688,17 +1720,15 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
 
       const handleFullscreenChange = () => {
         if (!document.fullscreenElement) {
-          // 🔌 [TEST-SOCKET] Send fullscreen exit event
-          sendTestSecurityEvent(TEST_SECURITY_EVENTS.FULLSCREEN_EXIT, {
-            examId,
+          // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+          securityUtils.reportSecurityEvent(examId, 'FULLSCREEN_EXIT', {
             currentQuestionIndex: currentIndex + 1,
             timestamp: new Date().toISOString()
           });
           handleSecurityViolation();
         } else {
-          // 🔌 [TEST-SOCKET] Send fullscreen enter event
-          sendTestSecurityEvent(TEST_SECURITY_EVENTS.FULLSCREEN_ENTER, {
-            examId,
+          // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+          securityUtils.reportSecurityEvent(examId, 'FULLSCREEN_ENTER', {
             currentQuestionIndex: currentIndex + 1,
             timestamp: new Date().toISOString()
           });
@@ -1707,9 +1737,8 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
 
       const handleVisibilityChange = () => {
         if (document.hidden) {
-          // 🔌 [TEST-SOCKET] Send visibility change (tab switch) event
-          sendTestSecurityEvent(TEST_SECURITY_EVENTS.TAB_SWITCH, {
-            examId,
+          // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+          securityUtils.reportSecurityEvent(examId, 'TAB_SWITCH', {
             currentQuestionIndex: currentIndex + 1,
             hidden: true,
             timestamp: new Date().toISOString()
@@ -1719,6 +1748,14 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
           // 🔌 [TEST-SOCKET] Send visibility change (tab focus) event
           sendTestSecurityEvent(TEST_SECURITY_EVENTS.WINDOW_FOCUS, {
             examId,
+                        currentQuestionIndex: currentIndex + 1,
+            hidden: true,
+            timestamp: new Date().toISOString()
+          });
+          handleSecurityViolation();
+        } else {
+          // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+          securityUtils.reportSecurityEvent(examId, 'VISIBILITY_CHANGE', {
             currentQuestionIndex: currentIndex + 1,
             hidden: false,
             timestamp: new Date().toISOString()
@@ -1727,9 +1764,8 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       };
 
       const handleWindowBlur = () => {
-        // 🔌 [TEST-SOCKET] Send window blur event
-        sendTestSecurityEvent(TEST_SECURITY_EVENTS.WINDOW_BLUR, {
-          examId,
+        // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+        securityUtils.reportSecurityEvent(examId, 'WINDOW_BLUR', {
           currentQuestionIndex: currentIndex + 1,
           timestamp: new Date().toISOString()
         });
@@ -1738,8 +1774,8 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
 
       const handleContextMenu = (e) => {
         e.preventDefault();
-        // 🔌 [TEST-SOCKET] Send context menu attempt event
-        sendTestSecurityEvent(TEST_SECURITY_EVENTS.CONTEXT_MENU_ATTEMPT, {
+        // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
+        securityUtils.reportSecurityEvent(examId, 'CONTEXT_MENU_ATTEMPT', {
           examId,
           currentQuestionIndex: currentIndex + 1,
           timestamp: new Date().toISOString()

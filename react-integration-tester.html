@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>React Integration Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .output { 
+            background: #f5f5f5; 
+            padding: 15px; 
+            border-radius: 5px; 
+            margin: 10px 0; 
+            font-family: monospace; 
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        button { 
+            padding: 10px 15px; 
+            margin: 5px; 
+            border: none; 
+            border-radius: 5px; 
+            background: #007acc; 
+            color: white; 
+            cursor: pointer; 
+        }
+        button:hover { background: #005a99; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .connected { background: #d4edda; color: #155724; }
+        .disconnected { background: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <h1>🔬 React TestSocketManager Integration Test</h1>
+    
+    <div id="status" class="status disconnected">
+        Testing React integration...
+    </div>
+    
+    <div>
+        <h3>Manual Tests:</h3>
+        <button onclick="checkIntegration()">Check Integration</button>
+        <button onclick="testConnection()">Test Connection</button>
+        <button onclick="sendTestEvent()">Send Test Event</button>
+        <button onclick="testRealExamFlow()">Test Exam Flow</button>
+        <button onclick="clearOutput()">Clear Output</button>
+    </div>
+    
+    <div>
+        <h3>Output:</h3>
+        <div id="output" class="output">Ready to test React integration...\n</div>
+    </div>
+
+    <script>
+        function log(message) {
+            const output = document.getElementById('output');
+            const timestamp = new Date().toLocaleTimeString();
+            output.textContent += `[${timestamp}] ${message}\n`;
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function updateStatus(isConnected, message) {
+            const status = document.getElementById('status');
+            status.className = `status ${isConnected ? 'connected' : 'disconnected'}`;
+            status.textContent = message;
+        }
+
+        function checkIntegration() {
+            log('🔍 Checking React app integration...');
+            
+            // Open React app in iframe to test
+            const iframe = document.createElement('iframe');
+            iframe.src = 'http://localhost:3001';
+            iframe.style.display = 'none';
+            document.body.appendChild(iframe);
+            
+            iframe.onload = function() {
+                try {
+                    log('✅ React app loaded in iframe');
+                    
+                    // Try to access the testSocketManager from iframe
+                    const iframeWindow = iframe.contentWindow;
+                    
+                    setTimeout(() => {
+                        if (iframeWindow.testSocketManager) {
+                            log('✅ testSocketManager found in React app!');
+                            log(`📊 Connection status: ${iframeWindow.testSocketManager.isConnected()}`);
+                            log(`🔧 Test mode: ${iframeWindow.testSocketManager.isTestMode}`);
+                            
+                            // Try to connect
+                            log('🔌 Attempting to connect...');
+                            iframeWindow.testSocketManager.connect();
+                            
+                            updateStatus(true, 'React Integration: testSocketManager Available');
+                            
+                            // Test sending event
+                            setTimeout(() => {
+                                const result = iframeWindow.testSocketManager.sendEvent({
+                                    type: 'INTEGRATION_TEST',
+                                    source: 'iframe-test',
+                                    message: 'Testing from iframe integration',
+                                    timestamp: new Date().toISOString()
+                                });
+                                log(`📤 Event send result: ${result}`);
+                            }, 2000);
+                            
+                        } else {
+                            log('❌ testSocketManager not found in React app');
+                            log('💡 Check browser console in React app for errors');
+                            updateStatus(false, 'React Integration: testSocketManager NOT FOUND');
+                        }
+                    }, 3000);
+                    
+                } catch (error) {
+                    log(`❌ Error accessing iframe: ${error.message}`);
+                    updateStatus(false, 'React Integration: Access Error');
+                }
+            };
+            
+            iframe.onerror = function() {
+                log('❌ Failed to load React app');
+                updateStatus(false, 'React Integration: Load Failed');
+            };
+        }
+
+        function testConnection() {
+            log('🔌 Testing direct WebSocket connection...');
+            
+            const socket = new WebSocket('ws://localhost:50505');
+            
+            socket.onopen = function() {
+                log('✅ Direct WebSocket connection successful!');
+                updateStatus(true, 'Direct WebSocket: Connected');
+                
+                // Send test event
+                const testEvent = {
+                    type: 'DIRECT_INTEGRATION_TEST',
+                    source: 'integration-tester',
+                    message: 'Direct connection test from integration page',
+                    timestamp: new Date().toISOString()
+                };
+                
+                socket.send(JSON.stringify(testEvent));
+                log('📤 Test event sent via direct connection');
+                
+                setTimeout(() => {
+                    socket.close();
+                    log('🔌 Direct connection closed');
+                }, 2000);
+            };
+            
+            socket.onerror = function(error) {
+                log(`❌ Direct WebSocket error: ${error}`);
+                updateStatus(false, 'Direct WebSocket: Error');
+            };
+            
+            socket.onclose = function() {
+                log('🔌 Direct WebSocket closed');
+            };
+        }
+
+        function sendTestEvent() {
+            log('📤 Attempting to send test event via React app...');
+            
+            // Try to find React app window
+            const reactWindows = [];
+            
+            // Check if we can access the React app directly
+            try {
+                if (window.opener && window.opener.testSocketManager) {
+                    reactWindows.push(window.opener);
+                }
+            } catch (e) {}
+            
+            // Check other windows
+            try {
+                for (let i = 0; i < window.frames.length; i++) {
+                    if (window.frames[i].testSocketManager) {
+                        reactWindows.push(window.frames[i]);
+                    }
+                }
+            } catch (e) {}
+            
+            if (reactWindows.length > 0) {
+                const reactWindow = reactWindows[0];
+                log(`✅ Found React window with testSocketManager`);
+                
+                const result = reactWindow.testSocketManager.sendEvent({
+                    type: 'EXTERNAL_TEST',
+                    source: 'integration-tester',
+                    message: 'Test event sent from external integration tester',
+                    timestamp: new Date().toISOString()
+                });
+                
+                log(`📤 Event send result: ${result}`);
+            } else {
+                log('❌ No React window with testSocketManager found');
+                log('💡 Open React app in another tab and try again');
+            }
+        }
+
+        function testRealExamFlow() {
+            log('🎬 Testing real exam flow simulation...');
+            log('💡 This will send multiple events to simulate exam activity');
+            
+            // Direct connection test for exam flow
+            const socket = new WebSocket('ws://localhost:50505');
+            
+            socket.onopen = function() {
+                log('✅ Connected for exam flow simulation');
+                
+                const events = [
+                    { type: 'SECURITY_MODE_ACTIVATED', data: { examId: 'TEST_123' } },
+                    { type: 'EXAM_START', data: { examId: 'TEST_123', studentId: 'STU_456' } },
+                    { type: 'SECURITY_VIOLATION', data: { violationType: 'TAB_SWITCH' } },
+                    { type: 'SECURITY_VIOLATION', data: { violationType: 'FULLSCREEN_EXIT' } },
+                    { type: 'EXAM_END', data: { examId: 'TEST_123', studentId: 'STU_456' } },
+                    { type: 'SECURITY_MODE_DEACTIVATED', data: { examId: 'TEST_123' } }
+                ];
+                
+                events.forEach((event, index) => {
+                    setTimeout(() => {
+                        const payload = {
+                            ...event,
+                            source: 'integration-flow-test',
+                            timestamp: new Date().toISOString()
+                        };
+                        
+                        socket.send(JSON.stringify(payload));
+                        log(`📤 Sent: ${event.type}`);
+                        
+                        if (index === events.length - 1) {
+                            setTimeout(() => {
+                                socket.close();
+                                log('🏁 Exam flow simulation complete');
+                            }, 1000);
+                        }
+                    }, index * 1000);
+                });
+            };
+            
+            socket.onerror = function(error) {
+                log(`❌ Exam flow test error: ${error}`);
+            };
+        }
+
+        function clearOutput() {
+            document.getElementById('output').textContent = 'Output cleared...\n';
+        }
+
+        // Auto-start integration check
+        window.addEventListener('load', function() {
+            log('🚀 Integration tester loaded');
+            log('💡 Click "Check Integration" to test React app integration');
+            log('🔧 Or use other buttons to test specific functionality');
+        });
+    </script>
+</body>
+</html>

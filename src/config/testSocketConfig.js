@@ -5,23 +5,65 @@ class TestSocketManager {
   constructor() {
     this.socket = null;
     this.reconnectAttempts = 0;
-    this.maxReconnectAttempts = 5;
-    this.reconnectDelay = 2000;
+    this.maxReconnectAttempts = 3; // Reduced from 5 to 3
+    this.reconnectDelay = 3000; // Increased from 2000 to 3000
     this.isTestMode = false;
+    this.isConnecting = false; // Prevent multiple connection attempts
+    this.connectionTimeout = null;
+    this.lastConnectionAttempt = 0; // Track last connection attempt
+    this.minConnectionDelay = 5000; // Minimum 5 seconds between connection attempts
   }
 
   // Initialize socket connection to test server
   connect() {
+    // Check if enough time has passed since last connection attempt
+    const now = Date.now();
+    if (now - this.lastConnectionAttempt < this.minConnectionDelay) {
+      console.log('⚠️ [TEST-SOCKET] Connection attempt too soon, please wait...');
+      return;
+    }
+    
+    // Prevent multiple simultaneous connection attempts
+    if (this.isConnecting) {
+      console.log('⚠️ [TEST-SOCKET] Connection already in progress, skipping...');
+      return;
+    }
+
+    // Close existing connection if any
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      console.log('🔌 [TEST-SOCKET] Closing existing connection before reconnecting...');
+      this.socket.close();
+    }
+
+    this.isConnecting = true;
+    this.lastConnectionAttempt = now;
+
     try {
       console.log('🔌 [TEST-SOCKET] Connecting to test server at localhost:50505');
       
-      // Create WebSocket connection to test server
+      // Create WebSocket connection to test server with timeout
       this.socket = new WebSocket('ws://localhost:50505');
+      
+      // Set connection timeout
+      this.connectionTimeout = setTimeout(() => {
+        if (this.socket && this.socket.readyState === WebSocket.CONNECTING) {
+          console.error('❌ [TEST-SOCKET] Connection timeout');
+          this.socket.close();
+          this.isConnecting = false;
+        }
+      }, 10000); // 10 second timeout
       
       this.socket.onopen = () => {
         console.log('✅ [TEST-SOCKET] Connected to test server');
         this.reconnectAttempts = 0;
         this.isTestMode = true;
+        this.isConnecting = false;
+        
+        // Clear connection timeout
+        if (this.connectionTimeout) {
+          clearTimeout(this.connectionTimeout);
+          this.connectionTimeout = null;
+        }
         
         // Send initial connection event
         this.sendEvent({
@@ -44,31 +86,54 @@ class TestSocketManager {
       this.socket.onclose = (event) => {
         console.log('🔌 [TEST-SOCKET] Connection closed:', event.code, event.reason);
         this.isTestMode = false;
-        this.handleReconnect();
+        this.isConnecting = false;
+        
+        // Clear connection timeout
+        if (this.connectionTimeout) {
+          clearTimeout(this.connectionTimeout);
+          this.connectionTimeout = null;
+        }
+        
+        // Only attempt reconnection if it wasn't a manual close and we haven't exceeded attempts
+        if (event.code !== 1000 && this.reconnectAttempts < this.maxReconnectAttempts) {
+          this.handleReconnect();
+        }
       };
       
       this.socket.onerror = (error) => {
         console.error('❌ [TEST-SOCKET] Connection error:', error);
         this.isTestMode = false;
+        this.isConnecting = false;
+        
+        // Clear connection timeout
+        if (this.connectionTimeout) {
+          clearTimeout(this.connectionTimeout);
+          this.connectionTimeout = null;
+        }
       };
       
     } catch (error) {
       console.error('❌ [TEST-SOCKET] Failed to create socket connection:', error);
+      this.isConnecting = false;
     }
   }
 
   // Handle reconnection logic
   handleReconnect() {
-    if (this.reconnectAttempts < this.maxReconnectAttempts) {
-      this.reconnectAttempts++;
-      console.log(`🔄 [TEST-SOCKET] Reconnecting attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts}`);
-      
-      setTimeout(() => {
-        this.connect();
-      }, this.reconnectDelay * this.reconnectAttempts);
-    } else {
-      console.error('❌ [TEST-SOCKET] Max reconnection attempts reached');
+    // Don't reconnect if already connecting or if we've reached max attempts
+    if (this.isConnecting || this.reconnectAttempts >= this.maxReconnectAttempts) {
+      if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+        console.error('❌ [TEST-SOCKET] Max reconnection attempts reached');
+      }
+      return;
     }
+
+    this.reconnectAttempts++;
+    console.log(`🔄 [TEST-SOCKET] Reconnecting attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts}`);
+    
+    setTimeout(() => {
+      this.connect();
+    }, this.reconnectDelay * this.reconnectAttempts);
   }
 
   // Send security event to test server
@@ -133,14 +198,32 @@ class TestSocketManager {
   disconnect() {
     if (this.socket) {
       console.log('🔌 [TEST-SOCKET] Disconnecting from test server');
-      this.socket.close();
+      
+      // Clear connection timeout
+      if (this.connectionTimeout) {
+        clearTimeout(this.connectionTimeout);
+        this.connectionTimeout = null;
+      }
+      
+      this.socket.close(1000, 'Manual disconnect'); // 1000 = normal closure
       this.isTestMode = false;
+      this.isConnecting = false;
     }
   }
 
   // Check if test mode is active
   isConnected() {
     return this.isTestMode && this.socket && this.socket.readyState === WebSocket.OPEN;
+  }
+
+  // Reset connection state (useful for debugging)
+  reset() {
+    console.log('🔄 [TEST-SOCKET] Resetting connection state...');
+    this.disconnect();
+    this.reconnectAttempts = 0;
+    this.lastConnectionAttempt = 0;
+    this.isConnecting = false;
+    console.log('✅ [TEST-SOCKET] Connection state reset');
   }
 }
 
@@ -202,6 +285,19 @@ export const TEST_SECURITY_EVENTS = {
 
 // Main function to send security events to test server
 export const sendTestSecurityEvent = (eventType, additionalData = {}) => {
+  console.log(`🚀 [TEST-SOCKET] Attempting to send event: ${eventType}`);
+  
+  // Check connection status first
+  if (!testSocketManager.isConnected()) {
+    console.warn(`⚠️ [TEST-SOCKET] Socket not connected, attempting to connect for event: ${eventType}`);
+    
+    // Try to connect if not connected
+    testSocketManager.connect();
+    
+    // Return false to indicate event was not sent immediately
+    return false;
+  }
+  
   const eventData = {
     type: eventType,
     message: `Security event: ${eventType}`,
@@ -211,20 +307,41 @@ export const sendTestSecurityEvent = (eventType, additionalData = {}) => {
     timestamp: new Date().toISOString()
   };
 
-  return testSocketManager.sendEvent(eventData);
+  const success = testSocketManager.sendEvent(eventData);
+  
+  if (success) {
+    console.log(`✅ [TEST-SOCKET] Event sent successfully: ${eventType}`);
+  } else {
+    console.error(`❌ [TEST-SOCKET] Failed to send event: ${eventType}`);
+  }
+  
+  return success;
 };
 
 // Initialize test socket connection
 export const initTestSocket = () => {
   console.log('🚀 [TEST-SOCKET] Initializing test socket connection');
+  
+  // First check if already connected
+  if (testSocketManager.isConnected()) {
+    console.log('✅ [TEST-SOCKET] Already connected to test server');
+    return;
+  }
+  
+  // Connect to test server
   testSocketManager.connect();
   
-  // Send initial test event
+  // Send initial test event after a delay to ensure connection
   setTimeout(() => {
-    sendTestSecurityEvent(TEST_SECURITY_EVENTS.CONNECTION, {
-      message: 'Test socket initialized for security event monitoring'
-    });
-  }, 1000);
+    if (testSocketManager.isConnected()) {
+      sendTestSecurityEvent(TEST_SECURITY_EVENTS.CONNECTION, {
+        message: 'Test socket initialized for security event monitoring',
+        timestamp: new Date().toISOString()
+      });
+    } else {
+      console.warn('⚠️ [TEST-SOCKET] Connection not established after initialization delay');
+    }
+  }, 2000); // Wait 2 seconds for connection to establish
 };
 
 // Disconnect test socket

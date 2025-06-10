@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auto Test Integration</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .warning { background: #fff3cd; color: #856404; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        .output {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: none;
+            border-radius: 4px;
+            background: #007acc;
+            color: white;
+            cursor: pointer;
+        }
+        button:hover { background: #005a9e; }
+        .danger { background: #dc3545; }
+        .danger:hover { background: #c82333; }
+    </style>
+</head>
+<body>
+    <h1>🔧 Test Socket Integration - Auto Test</h1>
+    <div id="status" class="status info">Initializing...</div>
+    
+    <div style="margin: 20px 0;">
+        <button onclick="runDirectTest()">🧪 Run Direct Test</button>
+        <button onclick="testExamPortal()">🎯 Test Exam Portal Integration</button>
+        <button onclick="clearOutput()">🗑️ Clear Output</button>
+        <button onclick="openExamPortal()" class="danger">🌐 Open Exam Portal</button>
+    </div>
+
+    <h2>📋 Test Output</h2>
+    <div id="output" class="output">Ready to test...\n</div>
+
+    <script>
+        let output = document.getElementById('output');
+        let status = document.getElementById('status');
+
+        function log(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            output.textContent += `[${timestamp}] ${message}\n`;
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function updateStatus(type, message) {
+            status.className = `status ${type}`;
+            status.textContent = message;
+        }
+
+        function clearOutput() {
+            output.textContent = 'Output cleared...\n';
+        }
+
+        function openExamPortal() {
+            window.open('http://localhost:3001', '_blank');
+        }
+
+        function runDirectTest() {
+            log('🧪 Starting direct WebSocket test...');
+            updateStatus('info', 'Testing direct connection...');
+            
+            const socket = new WebSocket('ws://localhost:50505');
+            
+            socket.onopen = function() {
+                log('✅ Direct WebSocket connection successful!');
+                updateStatus('success', 'Direct connection working!');
+                
+                // Send test event
+                const testEvent = {
+                    type: 'DIRECT_BROWSER_TEST',
+                    message: 'Direct test from auto-test page',
+                    timestamp: new Date().toISOString(),
+                    source: 'auto-test-page'
+                };
+                
+                socket.send(JSON.stringify(testEvent));
+                log(`📤 Sent: ${JSON.stringify(testEvent, null, 2)}`);
+            };
+            
+            socket.onmessage = function(event) {
+                log(`📥 Received: ${event.data}`);
+            };
+            
+            socket.onerror = function(error) {
+                log(`❌ WebSocket error: ${error}`);
+                updateStatus('error', 'Direct connection failed!');
+            };
+            
+            socket.onclose = function() {
+                log('🔌 Direct WebSocket connection closed');
+                setTimeout(() => socket.close(), 2000);
+            };
+        }
+
+        function testExamPortal() {
+            log('🎯 Testing exam portal integration...');
+            updateStatus('info', 'Testing exam portal...');
+            
+            // This requires the exam portal to be open in another tab/window
+            log('💡 To test exam portal integration:');
+            log('1. Click "Open Exam Portal" button');
+            log('2. Open browser console on the exam portal page');
+            log('3. Copy and paste the quick test script from quick-test-console.js');
+            log('4. Watch for events here and in the test server terminal');
+            log('');
+            log('Quick test commands for exam portal console:');
+            log('- window.testSocketManager.isConnected()');
+            log('- quickTest.status()');
+            log('- quickTest.testEvent()');
+        }
+
+        // Auto-start direct test when page loads
+        window.addEventListener('load', function() {
+            log('🚀 Auto-test page loaded');
+            updateStatus('info', 'Ready for testing');
+            
+            setTimeout(() => {
+                log('⚡ Auto-starting direct test...');
+                runDirectTest();
+            }, 1000);
+        });
+    </script>
+</body>
+</html>
