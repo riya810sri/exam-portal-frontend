@@ -681,14 +681,6 @@ const Dashboard = () => {
                         </Link>
                       )}
                       
-                      {/* View Details Button */}
-                      <Link
-                        to={`/exam-details/${exam._id || exam.examId}`}
-                        className="px-4 py-2 rounded text-sm font-medium bg-gray-600 text-white hover:bg-gray-700 transition inline-block"
-                      >
-                        View Details
-                      </Link>
-                      
                       {/* Status Messages */}
                       <div className="mt-3">
                         {isPassed && (

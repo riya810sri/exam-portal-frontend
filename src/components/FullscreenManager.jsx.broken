@@ -1,0 +1,1203 @@
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import screenfull from 'screenfull';
+import { Box, Typography, Button, Paper, Snackbar, Alert, IconButton, Tooltip } from '@mui/material';
+import WarningIcon from '@mui/icons-material/Warning';
+import FullscreenIcon from '@mui/icons-material/Fullscreen';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import KeyboardIcon from '@mui/icons-material/Keyboard';
+
+const EnhancedFullscreenManager = ({ active, onFullscreenExit, children }) => {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [warningCount, setWarningCount] = useState(0);
+  const [showWarning, setShowWarning] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState(false);
+  const [attemptCount, setAttemptCount] = useState(0);
+  const [showSnackbar, setShowSnackbar] = useState(false);
+  const [snackbarMessage, setSnackbarMessage] = useState('');
+  const [snackbarSeverity, setSnackbarSeverity] = useState('info');
+  const [isRetrying, setIsRetrying] = useState(false);
+  const [manualActivationNeeded, setManualActivationNeeded] = useState(false);
+  
+  // Use ref to track if component is mounted
+  const isMounted = useRef(true);
+  
+  // Enhanced function to detect fullscreen capability with more robust browser detection
+  const detectFullscreenSupport = useCallback(() => {
+    const support = {
+      basic: !!document.fullscreenEnabled,
+      webkit: !!document.webkitFullscreenEnabled,
+      moz: !!document.mozFullScreenEnabled,
+      ms: !!document.msFullscreenEnabled,
+      screenfull: screenfull.isEnabled,
+      // Check for mobile-specific APIs
+      mobileSafari: !!navigator.userAgent.match(/iPhone|iPad|iPod/i) && typeof window.navigator.standalone !== 'undefined',
+      androidWebview: !!navigator.userAgent.match(/Android/i) && typeof window.AndroidInterface !== 'undefined',
+      // Check for specific browser limitations
+      iframe: window !== window.top,
+      secureContext: window.isSecureContext,
+      // Browser detection
+      chrome: !!window.chrome,
+      firefox: typeof InstallTrigger !== 'undefined',
+      safari: /^((?!chrome|android).)*safari/i.test(navigator.userAgent),
+      edge: !!window.StyleMedia || /Edge\/|Edg\//.test(navigator.userAgent),
+      // Detailed browser version detection
+      browserVersion: (() => {
+        const ua = navigator.userAgent;
+        let M = ua.match(/(opera|chrome|safari|firefox|msie|trident(?=\/))\/?\s*(\d+)/i) || [];
+        if (/trident/i.test(M[1])) {
+          let tem = /\brv[ :]+(\d+)/g.exec(ua) || [];
+          return { name: 'IE', version: (tem[1] || '') };
+        }
+        if (M[1] === 'Chrome') {
+          let tem = ua.match(/\b(OPR|Edge)\/(\d+)/);
+          if (tem != null) return { name: tem[1].replace('OPR', 'Opera'), version: tem[2] };
+          tem = ua.match(/\bEdg\/(\d+)/);
+          if (tem != null) return { name: 'Edge', version: tem[1] };
+        }
+        M = M[2] ? [M[1], M[2]] : [navigator.appName, navigator.appVersion, '-?'];
+        let version = ua.match(/version\/(\d+)/i);
+        if (version != null) M.splice(1, 1, version[1]);
+        return { name: M[0], version: M[1] };
+      })(),
+      // Mobile detection
+      isMobile: /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+    };
+    
+    // Add fallback detection for browsers that claim to support but actually don't
+    try {
+      // Detect false positives by attempting a minimal fullscreen request on a temporary element
+      const testEl = document.createElement('div');
+      document.body.appendChild(testEl);
+      
+      if (support.basic && document.fullscreenElement === null) {
+        const promise = testEl.requestFullscreen();
+        if (promise && typeof promise.then === 'function') {
+          support.promiseAPI = true;
+        }
+        
+        // Exit immediately to avoid UI flicker
+        if (document.exitFullscreen) {
+          document.exitFullscreen();
+        }
+      }
+      
+      document.body.removeChild(testEl);
+    } catch (e) {
+      console.warn('🔍 [FULLSCREEN] Compatibility test error:', e);
+      // Mark as potential false positive
+      support.falsePositive = true;
+    }
+    
+    console.log('🔍 [FULLSCREEN] Enhanced browser support detection:', support);
+    return support;
+  }, []);
+  
+  // Enhanced snackbar notification
+  const showNotification = (message, severity = 'info') => {
+    if (!isMounted.current) return;
+    
+    setSnackbarMessage(message);
+    setSnackbarSeverity(severity);
+    setShowSnackbar(true);
+  };
+  
+  // ✅ MANUAL FULLSCREEN BUTTON HANDLER
+  const handleManualFullscreen = useCallback(async () => {
+    console.log('🔴 [USER CLICK] Manual fullscreen button clicked');
+    setManualActivationNeeded(false); // Hide the manual UI while attempting
+    
+    const success = await enterFullscreen();
+    
+    if (!success) {
+      // If button click also fails, show helpful message
+      setTimeout(() => {
+        if (isMounted.current) {
+          setManualActivationNeeded(true);
+          showNotification('Button method failed. Please try pressing F11 on your keyboard.', 'warning');
+        }
+      }, 1000);
+    }
+  }, [enterFullscreen, showNotification]);
+
+  // ✅ SIMPLIFIED AND RELIABLE FULLSCREEN ENTRY
+  const enterFullscreen = useCallback(async () => {
+    if (!isMounted.current) return false;
+    
+    console.log('🖥️ [FULLSCREEN] Attempting to enter fullscreen mode (user triggered)');
+    setIsRetrying(true);
+    
+    // Check if already in fullscreen
+    const checkFullscreenState = () => {
+      return !!(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement
+      );
+    };
+    
+    if (checkFullscreenState()) {
+      console.log('🖥️ [FULLSCREEN] Already in fullscreen mode');
+      setIsFullscreen(true);
+      setFullscreenError(false);
+      setIsRetrying(false);
+      setManualActivationNeeded(false);
+      return true;
+    }
+    
+    const element = document.documentElement;
+    let success = false;
+    
+    try {
+      // ✅ Try the most reliable methods in order
+      console.log('🖥️ [FULLSCREEN] Trying standard requestFullscreen()');
+      
+      // Method 1: Standard requestFullscreen
+      if (element.requestFullscreen) {
+        try {
+          await element.requestFullscreen();
+          success = true;
+          console.log('✅ [FULLSCREEN] Standard requestFullscreen() succeeded');
+        } catch (e) {
+          console.log('⚠️ [FULLSCREEN] Standard method failed:', e.message);
+        }
+      }
+      
+      // Method 2: Standard with options (if first failed)
+      if (!success && element.requestFullscreen) {
+        try {
+          await element.requestFullscreen({ navigationUI: "hide" });
+          success = true;
+          console.log('✅ [FULLSCREEN] requestFullscreen() with options succeeded');
+        } catch (e) {
+          console.log('⚠️ [FULLSCREEN] Standard with options failed:', e.message);
+        }
+      }
+      
+      // Method 3: WebKit (Safari, older Chrome)
+      if (!success && element.webkitRequestFullscreen) {
+        try {
+          element.webkitRequestFullscreen();
+          success = true;
+          console.log('✅ [FULLSCREEN] webkitRequestFullscreen() succeeded');
+        } catch (e) {
+          console.log('⚠️ [FULLSCREEN] WebKit method failed:', e.message);
+        }
+      }
+      
+      // Method 4: Mozilla (Firefox)
+      if (!success && element.mozRequestFullScreen) {
+        try {
+          element.mozRequestFullScreen();
+          success = true;
+          console.log('✅ [FULLSCREEN] mozRequestFullScreen() succeeded');
+        } catch (e) {
+          console.log('⚠️ [FULLSCREEN] Mozilla method failed:', e.message);
+        }
+      }
+      
+      // Method 5: Microsoft (IE/Edge)
+      if (!success && element.msRequestFullscreen) {
+        try {
+          element.msRequestFullscreen();
+          success = true;
+          console.log('✅ [FULLSCREEN] msRequestFullscreen() succeeded');
+        } catch (e) {
+          console.log('⚠️ [FULLSCREEN] Microsoft method failed:', e.message);
+        }
+      }
+      
+      // Check if any method worked after a delay
+      setTimeout(() => {
+        const isInFullscreen = checkFullscreenState();
+        console.log(`🔍 [FULLSCREEN] Final state check: ${isInFullscreen ? 'SUCCESS' : 'FAILED'}`);
+        
+        if (isMounted.current) {
+          setIsFullscreen(isInFullscreen);
+          setFullscreenError(!isInFullscreen);
+          setIsRetrying(false);
+          
+          if (isInFullscreen) {
+            setManualActivationNeeded(false);
+            showNotification('✅ Fullscreen mode activated successfully!', 'success');
+          } else {
+            setManualActivationNeeded(true);
+            showNotification('⚠️ Fullscreen failed. Please try pressing F11 on your keyboard.', 'warning');
+          }
+        }
+      }, 300);
+      
+      return success;
+      
+    } catch (error) {
+      console.error('❌ [FULLSCREEN] All fullscreen methods failed:', error);
+      if (isMounted.current) {
+        setFullscreenError(true);
+        setIsRetrying(false);
+        setManualActivationNeeded(true);
+        showNotification('Failed to enter fullscreen. Please press F11 on your keyboard.', 'error');
+      }
+      return false;
+    }
+  }, [showNotification]);
+
+  // Initialize fullscreen when component mounts if active is true
+      try {
+        console.log('🖥️ [FULLSCREEN] Attempting keyboard shortcut fallback with advanced techniques');
+        
+        // We'll show a message to guide the user
+        showNotification('Please click "Allow" if prompted by your browser for fullscreen.', 'info');
+        
+        // Method 1: More aggressive window.open with full system fullscreen attempt
+        try {
+          // Get current URL with a special fullscreen query parameter
+          const url = new URL(window.location.href);
+          url.searchParams.set('fullscreen', 'force');
+          
+          // Attempt to open in a true fullscreen window
+          // Use different features for different browsers
+          const isChrome = navigator.userAgent.indexOf('Chrome') > -1;
+          const isFirefox = navigator.userAgent.indexOf('Firefox') > -1;
+          const isEdge = navigator.userAgent.indexOf('Edg') > -1;
+          const isSafari = navigator.userAgent.indexOf('Safari') > -1 && !isChrome;
+          
+          let features = '';
+          
+          if (isChrome || isEdge) {
+            // Chrome and Edge support these features
+            features = 'fullscreen=yes,kiosk=yes,channelmode=yes,toolbar=no,location=no,directories=no,status=no,menubar=no,scrollbars=no,resizable=no';
+          } else if (isFirefox) {
+            // Firefox has different feature support
+            features = 'fullscreen=yes,toolbar=no,location=no,directories=no,status=no,menubar=no,scrollbars=no,resizable=no';
+          } else if (isSafari) {
+            // Safari is more limited
+            features = 'fullscreen=yes,toolbar=no';
+          } else {
+            // Generic fallback
+            features = 'fullscreen=yes,channelmode=yes';
+          }
+          
+          // First try with _self to replace current window
+          console.log('🖥️ [FULLSCREEN] Attempting window.open with _self and features:', features);
+          const newWindow = window.open(url.toString(), '_self', features);
+          
+          // If window.open is blocked, newWindow will be null
+          if (!newWindow) {
+            console.log('🖥️ [FULLSCREEN] Self-window.open was blocked, trying with _blank');
+            // Try with _blank as a fallback (new window)
+            const blankWindow = window.open(url.toString(), '_blank', features);
+            
+            if (!blankWindow) {
+              console.log('🖥️ [FULLSCREEN] All window.open attempts were blocked');
+            } else {
+              console.log('🖥️ [FULLSCREEN] Successfully opened new window with fullscreen features');
+              // The new window should be in fullscreen mode
+              return true;
+            }
+          } else {
+            console.log('🖥️ [FULLSCREEN] Successfully applied fullscreen features to current window');
+            return true;
+          }
+        } catch (openError) {
+          console.error('🖥️ [FULLSCREEN] Error with aggressive window.open approach:', openError);
+        }
+        
+        // Method 2: Try to create a synthetic F11 key event using different approaches
+        try {
+          console.log('🖥️ [FULLSCREEN] Attempting multiple F11 key simulation techniques');
+          
+          // Create and focus an input element to receive key events
+          const input = document.createElement('input');
+          input.style.position = 'fixed';
+          input.style.top = '0';
+          input.style.left = '0';
+          input.style.opacity = '0';
+          input.style.pointerEvents = 'none';
+          document.body.appendChild(input);
+          input.focus();
+          
+          // First technique: Standard KeyboardEvent
+          const simulateKey = (keyCode, type) => {
+            const event = new KeyboardEvent(type, {
+              key: 'F11',
+              code: 'F11',
+              keyCode: keyCode,
+              which: keyCode,
+              bubbles: true,
+              cancelable: true,
+              view: window
+            });
+            input.dispatchEvent(event);
+            document.dispatchEvent(event);
+          };
+          
+          // Second technique: Using legacy event method for older browsers
+          const simulateLegacyKey = (keyCode, type) => {
+            let event;
+            if (document.createEvent) {
+              event = document.createEvent('HTMLEvents');
+              event.initEvent(type, true, true);
+              event.keyCode = keyCode;
+              event.which = keyCode;
+              event.key = 'F11';
+              event.code = 'F11';
+            } else {
+              event = document.createEventObject();
+              event.keyCode = keyCode;
+              event.which = keyCode;
+              event.key = 'F11';
+              event.code = 'F11';
+            }
+            
+            if (document.dispatchEvent) {
+              input.dispatchEvent(event);
+              document.dispatchEvent(event);
+            } else {
+              input.fireEvent('on' + type, event);
+              document.fireEvent('on' + type, event);
+            }
+          };
+          
+          // Third technique: Using InputEvent for more modern browsers
+          const simulateInputEvent = () => {
+            try {
+              const inputEvent = new InputEvent('input', {
+                inputType: 'insertText',
+                data: 'F11',
+                dataTransfer: null,
+                isComposing: false
+              });
+              
+              input.dispatchEvent(inputEvent);
+            } catch (e) {
+              console.log('InputEvent simulation failed:', e);
+            }
+          };
+          
+          // Try all methods with delays between them
+          simulateKey(122, 'keydown');
+          setTimeout(() => simulateKey(122, 'keyup'), 100);
+          
+          setTimeout(() => {
+            simulateLegacyKey(122, 'keydown');
+            setTimeout(() => simulateLegacyKey(122, 'keyup'), 100);
+          }, 300);
+          
+          setTimeout(() => {
+            simulateInputEvent();
+          }, 600);
+          
+          // Clean up the input element
+          setTimeout(() => {
+            document.body.removeChild(input);
+          }, 1000);
+          
+          console.log('🖥️ [FULLSCREEN] Attempted multiple F11 key simulation techniques');
+          
+          // Check if any technique worked after a delay
+          setTimeout(() => {
+            const isInFullscreen = checkFullscreenState();
+            if (isInFullscreen) {
+              console.log('🖥️ [FULLSCREEN] F11 simulation appears to have worked');
+              setIsFullscreen(true);
+              setFullscreenError(false);
+              setManualActivationNeeded(false);
+            } else {
+              console.log('🖥️ [FULLSCREEN] All F11 simulation techniques likely failed');
+            }
+          }, 1000);
+        } catch (keyError) {
+          console.error('🖥️ [FULLSCREEN] Error with all F11 simulation techniques:', keyError);
+        }
+        
+        // New Method: Direct JavaScript command for fullscreen (for modern browsers)
+        try {
+          // This approach uses the non-standard JavaScript method to request fullscreen
+          // that's available in some browsers
+          if (window.innerHeight === screen.height) {
+            console.log('🖥️ [FULLSCREEN] Already in fullscreen, no need to request');
+            return true;
+          }
+          
+          if (typeof window.moveTo === 'function' && typeof window.resizeTo === 'function') {
+            // Move the window to the top-left corner of the screen
+            window.moveTo(0, 0);
+            // Resize it to fill the screen
+            window.resizeTo(screen.width, screen.height);
+            console.log('🖥️ [FULLSCREEN] Applied window.resizeTo to fullscreen dimensions');
+            
+            // Check if this worked
+            setTimeout(() => {
+              if (window.innerWidth >= screen.width * 0.9 && window.innerHeight >= screen.height * 0.9) {
+                console.log('🖥️ [FULLSCREEN] Window resize to fullscreen was successful');
+                setIsFullscreen(true);
+                setFullscreenError(false);
+                setManualActivationNeeded(false);
+                return true;
+              } else {
+                console.log('🖥️ [FULLSCREEN] Window resize to fullscreen failed');
+              }
+            }, 500);
+          }
+        } catch (jsError) {
+          console.error('🖥️ [FULLSCREEN] Error with JavaScript fullscreen command:', jsError);
+        }
+        
+        // Method 3: Enhanced iframe technique (as a last resort)
+        try {
+          console.log('🖥️ [FULLSCREEN] Attempting enhanced iframe technique');
+          
+          // Create multiple nested iframes to maximize compatibility
+          const mainIframe = document.createElement('iframe');
+          mainIframe.style.position = 'fixed';
+          mainIframe.style.top = '0';
+          mainIframe.style.left = '0';
+          mainIframe.style.width = '100%';
+          mainIframe.style.height = '100%';
+          mainIframe.style.border = 'none';
+          mainIframe.style.zIndex = '2147483647'; // Maximum z-index
+          mainIframe.allow = 'fullscreen *; payment; clipboard-write; browser-fullscreen';
+          mainIframe.allowFullscreen = true;
+          mainIframe.src = 'about:blank';
+          
+          // When the iframe loads, set up content and try fullscreen
+          mainIframe.onload = () => {
+            try {
+              // Get document from iframe
+              const iframeDoc = mainIframe.contentDocument || mainIframe.contentWindow.document;
+              
+              // Write a simple HTML page with a fullscreen button
+              iframeDoc.open();
+              iframeDoc.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                  <meta charset="UTF-8">
+                  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                  <title>Fullscreen Helper</title>
+                  <style>
+                    body {
+                      margin: 0;
+                      padding: 0;
+                      width: 100vw;
+                      height: 100vh;
+                      display: flex;
+                      justify-content: center;
+                      align-items: center;
+                      background-color: rgba(0,0,0,0.9);
+                      color: white;
+                      font-family: Arial, sans-serif;
+                      text-align: center;
+                    }
+                    button {
+                      padding: 20px 40px;
+                      font-size: 24px;
+                      background-color: #ff5252;
+                      color: white;
+                      border: none;
+                      border-radius: 8px;
+                      cursor: pointer;
+                      transition: all 0.3s;
+                    }
+                    button:hover {
+                      background-color: #ff3838;
+                      transform: scale(1.05);
+                    }
+                    h1 {
+                      margin-bottom: 30px;
+                    }
+                  </style>
+                </head>
+                <body>
+                  <div>
+                    <h1>Exam Requires Fullscreen Mode</h1>
+                    <button id="fsButton">ENTER FULLSCREEN</button>
+                  </div>
+                  <script>
+                    document.getElementById('fsButton').addEventListener('click', function() {
+                      if (document.documentElement.requestFullscreen) {
+                        document.documentElement.requestFullscreen();
+                      } else if (document.documentElement.webkitRequestFullscreen) {
+                        document.documentElement.webkitRequestFullscreen();
+                      } else if (document.documentElement.mozRequestFullScreen) {
+                        document.documentElement.mozRequestFullScreen();
+                      } else if (document.documentElement.msRequestFullscreen) {
+                        document.documentElement.msRequestFullscreen();
+                      }
+                      
+                      // Remove this iframe after a delay
+                      setTimeout(function() {
+                        window.parent.postMessage('fullscreenActivated', '*');
+                      }, 1000);
+                    });
+                    
+                    // Auto-click after a delay
+                    setTimeout(function() {
+                      document.getElementById('fsButton').click();
+                    }, 500);
+                  </script>
+                </body>
+                </html>
+              `);
+              iframeDoc.close();
+              
+              // Listen for message from iframe
+              window.addEventListener('message', function onFullscreenMessage(e) {
+                if (e.data === 'fullscreenActivated') {
+                  console.log('🖥️ [FULLSCREEN] iframe technique reported success');
+                  window.removeEventListener('message', onFullscreenMessage);
+                  document.body.removeChild(mainIframe);
+                  
+                  // Check if we're actually in fullscreen mode
+                  setTimeout(() => {
+                    const isInFullscreen = checkFullscreenState();
+                    if (isInFullscreen) {
+                      console.log('🖥️ [FULLSCREEN] iframe technique was successful');
+                      setIsFullscreen(true);
+                      setFullscreenError(false);
+                      setManualActivationNeeded(false);
+                    } else {
+                      console.log('🖥️ [FULLSCREEN] iframe technique failed');
+                      setManualActivationNeeded(true);
+                    }
+                  }, 500);
+                }
+              });
+              
+              // Remove iframe after a timeout if no message received
+              setTimeout(() => {
+                if (document.body.contains(mainIframe)) {
+                  document.body.removeChild(mainIframe);
+                }
+              }, 5000);
+            } catch (docError) {
+              console.error('🖥️ [FULLSCREEN] Error setting up iframe document:', docError);
+              document.body.removeChild(mainIframe);
+            }
+          };
+          
+          // Add iframe to body
+          document.body.appendChild(mainIframe);
+          
+        } catch (iframeError) {
+          console.error('🖥️ [FULLSCREEN] Error with enhanced iframe technique:', iframeError);
+        }
+        
+        // We need to tell the user to press F11 manually
+        setManualActivationNeeded(true);
+        showNotification('Please press F11 on your keyboard to enter fullscreen mode', 'info');
+        
+        return false; // We don't know if it worked yet
+      } catch (error) {
+        console.error('🖥️ [FULLSCREEN] Keyboard shortcut fallback failed:', error);
+        return false;
+      }
+    };
+    
+    return { enterFullscreen, detectFullscreenSupport };
+  }, [showNotification]);
+  
+  // Get the fullscreen functions from the custom hook
+  const { enterFullscreen: performFullscreen, detectFullscreenSupport: detectSupport } = useMemo(() => {
+    return { 
+      enterFullscreen: enterFullscreen,
+      detectFullscreenSupport: detectFullscreenSupport
+    };
+  }, [enterFullscreen, detectFullscreenSupport]);
+  
+  // Initialize fullscreen when component mounts if active is true
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (!isMounted.current) return;
+      
+      // Get actual fullscreen state from screenfull and browser
+      const fullscreenActive = screenfull.isEnabled ? screenfull.isFullscreen : !!(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement
+      );
+      
+      console.log('🖥️ [FULLSCREEN] Fullscreen change detected:', fullscreenActive ? 'entered' : 'exited');
+      
+      // Update state
+      setIsFullscreen(fullscreenActive);
+      
+      // Check if user exited fullscreen during exam
+      if (!fullscreenActive && active && !fullscreenError && !isRetrying) {
+        console.log('🖥️ [FULLSCREEN] Unauthorized exit from fullscreen detected');
+        handleFullscreenExit();
+      }
+    };
+
+    if (active) {
+      console.log('🖥️ [FULLSCREEN] Component activated, checking fullscreen state');
+      
+      // Check if already in fullscreen (e.g., user pressed F11)
+      const checkCurrentState = () => {
+        const isInFullscreen = !!(
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement ||
+          // Also check window dimensions
+          (window.innerHeight === screen.height && window.innerWidth === screen.width)
+        );
+        
+        if (isInFullscreen) {
+          console.log('🖥️ [FULLSCREEN] Already in fullscreen mode');
+          setIsFullscreen(true);
+          setFullscreenError(false);
+          setManualActivationNeeded(false);
+        } else {
+          console.log('🖥️ [FULLSCREEN] Not in fullscreen, showing manual activation UI');
+          setManualActivationNeeded(true);
+          showNotification('Please click the button below or press F11 to enter fullscreen mode', 'info');
+        }
+      };
+      
+      // Check immediately
+      checkCurrentState();
+      
+      // Check again after a delay in case F11 was pressed during page load
+      setTimeout(checkCurrentState, 500);
+      
+      // Add event listener for change
+      if (screenfull.isEnabled) {
+        screenfull.on('change', handleFullscreenChange);
+        
+        // Set up error handler
+        screenfull.on('error', (error) => {
+          console.error('🖥️ [FULLSCREEN] Screenfull error:', error);
+          if (isMounted.current) {
+            setFullscreenError(true);
+            showNotification('Error activating fullscreen. Please press F11 on your keyboard.', 'error');
+            setManualActivationNeeded(true);
+          }
+        });
+      }
+      
+      // Set up interval to periodically check if we're still in fullscreen
+      const checkInterval = setInterval(() => {
+        if (isMounted.current && active) {
+          const isInFullscreen = !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement ||
+            // Also check if the window dimensions match the screen dimensions
+            (window.innerHeight === screen.height && window.innerWidth === screen.width) ||
+            // Additional check for modern browsers where fullscreen has slight margins
+            (window.innerHeight >= screen.height * 0.95 && window.innerWidth >= screen.width * 0.95)
+          );
+          
+          // If we think we're in fullscreen but we're not actually in fullscreen
+          if (isFullscreen && !isInFullscreen && !showWarning) {
+            console.log('🖥️ [FULLSCREEN] Detected fullscreen state mismatch during check');
+            setIsFullscreen(false);
+            handleFullscreenExit();
+          }
+        }
+      }, 5000);
+      
+      // Listen for F11 key press globally with enhanced detection
+      const handleF11KeyPress = (e) => {
+        if (e.key === 'F11' || e.keyCode === 122 || e.which === 122) {
+          console.log('🖥️ [FULLSCREEN] F11 key detected, syncing fullscreen state');
+          
+          // Prevent default behavior only in dev environment - allow in production
+          if (process.env.NODE_ENV === 'development') {
+            e.preventDefault();
+          }
+          
+          // The browser will toggle fullscreen automatically, we just need to sync our state
+          setTimeout(() => {
+            // More reliable fullscreen detection
+            const isInFullscreen = !!(
+              document.fullscreenElement ||
+              document.webkitFullscreenElement ||
+              document.mozFullScreenElement ||
+              document.msFullscreenElement ||
+              // Also check window dimensions against screen dimensions for true fullscreen
+              (window.innerHeight === screen.height && window.innerWidth === screen.width) ||
+              // Check document body dimensions
+              (document.body.clientHeight === screen.height && document.body.clientWidth === screen.width)
+            );
+            
+            console.log('🖥️ [FULLSCREEN] F11 state check result:', isInFullscreen);
+            
+            if (isMounted.current) {
+              setIsFullscreen(isInFullscreen);
+              setFullscreenError(!isInFullscreen);
+              setManualActivationNeeded(!isInFullscreen);
+              
+              // If user successfully entered fullscreen, show a confirmation
+              if (isInFullscreen) {
+                showNotification('Fullscreen mode activated successfully!', 'success');
+              }
+            }
+          }, 300);
+        }
+      };
+      
+      // Add global keydown listener for F11 with capture to ensure we get it first
+      window.addEventListener('keydown', handleF11KeyPress, true);
+      
+      // Also listen for window resize events which might indicate fullscreen change
+      const handleResize = () => {
+        setTimeout(() => {
+          // Check if dimensions match screen dimensions (indicative of true fullscreen)
+          const isInFullscreen = !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement ||
+            (window.innerHeight === screen.height && window.innerWidth === screen.width) ||
+            (document.body.clientHeight === screen.height && document.body.clientWidth === screen.width) ||
+            (window.innerHeight >= screen.height * 0.95 && window.innerWidth >= screen.width * 0.95)
+          );
+          
+          console.log('🖥️ [FULLSCREEN] Window resize detected, new dimensions:', { 
+            width: window.innerWidth, 
+            height: window.innerHeight,
+            screenWidth: screen.width,
+            screenHeight: screen.height,
+            isFullscreen: isInFullscreen
+          });
+          
+          if (isMounted.current) {
+            setIsFullscreen(isInFullscreen);
+            setFullscreenError(!isInFullscreen && active);
+            setManualActivationNeeded(!isInFullscreen && active);
+          }
+        }, 500);
+      };
+      
+      window.addEventListener('resize', handleResize);
+      
+      // Cleanup
+      return () => {
+        console.log('🖥️ [FULLSCREEN] Component deactivated, cleaning up');
+        isMounted.current = false;
+        clearInterval(checkInterval);
+        window.removeEventListener('keydown', handleF11KeyPress, true);
+        window.removeEventListener('resize', handleResize);
+        
+        if (screenfull.isEnabled) {
+          screenfull.off('change', handleFullscreenChange);
+          
+          // Only exit fullscreen if we initiated it
+          if (screenfull.isFullscreen) {
+            try {
+              screenfull.exit();
+            } catch (error) {
+              console.error('🖥️ [FULLSCREEN] Error exiting fullscreen on cleanup:', error);
+            }
+          }
+        }
+      };
+    }
+    
+    // Set mounted ref on initial render
+    return () => {
+      isMounted.current = false;
+    };
+  }, [active, enterFullscreen, showNotification]);
+  
+  // Handle fullscreen exit (separated for reuse)
+  const handleFullscreenExit = () => {
+    if (!isMounted.current) return;
+    
+    // User exited fullscreen during exam
+    setWarningCount(prev => prev + 1);
+    setShowWarning(true);
+    
+    // Log the exit attempt
+    const exitData = {
+      timestamp: new Date(),
+      warningCount: warningCount + 1,
+      browserInfo: {
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        vendor: navigator.vendor
+      }
+    };
+    
+    console.log('🖥️ [FULLSCREEN] Exit attempt logged:', exitData);
+    
+    // Notify parent component about exit
+    if (onFullscreenExit) {
+      onFullscreenExit(exitData);
+    }
+    
+    // Automatically re-enter fullscreen after warning
+    setTimeout(() => {
+      if (isMounted.current) {
+        console.log('🖥️ [FULLSCREEN] Attempting to re-enter fullscreen after warning');
+        setShowWarning(false);
+        enterFullscreen();
+      }
+    }, 5000);
+  };
+  
+  return (
+    <Box className="fullscreen-container" sx={{ width: '100%', height: '100%' }}>
+      {showWarning && (
+        <Box 
+          className="fullscreen-warning" 
+          sx={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(220, 53, 69, 0.95)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'white',
+            animation: 'fadeIn 0.5s'
+          }}
+        >
+          <Paper 
+            className="warning-content"
+            sx={{
+              backgroundColor: '#343a40',
+              padding: '2rem',
+              borderRadius: '8px',
+              maxWidth: '500px',
+              textAlign: 'center',
+              color: 'white',
+              boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+              transform: 'scale(1)',
+              animation: 'scaleIn 0.3s ease-out'
+            }}
+          >
+            <WarningIcon sx={{ fontSize: 64, color: '#f39c12', mb: 2 }} />
+            <Typography variant="h4" gutterBottom sx={{ color: 'white' }}>
+              ⚠️ Warning: Fullscreen Exit Detected
+            </Typography>
+            <Typography variant="body1" paragraph>
+              Exiting fullscreen during an exam is not allowed and may be considered cheating.
+            </Typography>
+            <Typography variant="body1" sx={{ fontWeight: 'bold', mb: 2 }}>
+              This incident has been recorded. ({warningCount}/3)
+            </Typography>
+            <Typography variant="body1" paragraph>
+              Please return to fullscreen mode to continue your exam.
+            </Typography>
+            <Button 
+              variant="contained" 
+              onClick={enterFullscreen}
+              startIcon={<FullscreenIcon />}
+              sx={{ 
+                mt: 2, 
+                backgroundColor: 'white', 
+                color: '#343a40',
+                fontWeight: 'bold',
+                '&:hover': {
+                  backgroundColor: '#f8f9fa',
+                }
+              }}
+            >
+              Return to Fullscreen
+            </Button>
+          </Paper>
+        </Box>
+      )}
+      
+      {/* Enhanced fullscreen error message with manual activation UI */}
+      {(fullscreenError || manualActivationNeeded) && active && (
+        <Box
+          sx={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            bgcolor: 'rgba(0, 0, 0, 0.92)', // Darker background for better visibility
+            color: 'white',
+            p: 3,
+            zIndex: 9998,
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 3,
+            backdropFilter: 'blur(8px)',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+            animation: 'fadeIn 0.5s ease-out',
+            overflow: 'auto'
+          }}
+        >
+          <Typography variant="h3" sx={{ fontWeight: 'bold', mb: 1, color: '#ff5252', textShadow: '0 2px 4px rgba(0,0,0,0.3)' }}>
+            ⚠️ FULLSCREEN MODE REQUIRED
+          </Typography>
+          
+          <Typography variant="h5" sx={{ maxWidth: '700px', mb: 3, color: 'white', lineHeight: 1.6 }}>
+            To ensure exam security, you <span style={{ fontWeight: 'bold', textDecoration: 'underline', color: '#ff9800' }}>MUST enter fullscreen mode</span> to continue.
+          </Typography>
+          
+          <Paper
+            elevation={8}
+            sx={{
+              p: 4,
+              maxWidth: '700px',
+              bgcolor: 'rgba(255, 255, 255, 0.98)',
+              borderRadius: '16px',
+              mb: 4,
+              boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+              border: '3px solid #ff5252',
+              textAlign: 'left'
+            }}
+          >
+            <Typography variant="h4" sx={{ color: '#333', fontWeight: 'bold', mb: 3, textAlign: 'center' }}>
+              Follow These Steps:
+            </Typography>
+            
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+                <Box sx={{ 
+                  minWidth: '36px', 
+                  height: '36px', 
+                  borderRadius: '50%', 
+                  bgcolor: '#ff5252', 
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 'bold',
+                  fontSize: '20px',
+                  mt: 0.5,
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
+                }}>
+                  1
+                </Box>
+                <Box>
+                  <Typography variant="h5" sx={{ color: '#333', fontWeight: 'bold', mb: 1, fontSize: '1.4rem' }}>
+                    Press F11 on your keyboard (RECOMMENDED)
+                  </Typography>
+                  <Typography variant="body1" sx={{ color: '#555', fontSize: '1.1rem' }}>
+                    This is the most reliable way to enter true fullscreen mode in your browser.
+                  </Typography>
+                  <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
+                    <Box sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      bgcolor: '#333',
+                      color: 'white',
+                      borderRadius: '12px',
+                      p: '12px 24px',
+                      fontWeight: 'bold',
+                      fontSize: '22px',
+                      minWidth: '90px',
+                      height: '70px',
+                      border: '1px solid #555',
+                      boxShadow: '0 4px 0 #111',
+                      position: 'relative',
+                      transform: 'translateY(-4px)',
+                      transition: 'all 0.2s',
+                      animation: 'pulse 1.5s infinite',
+                      '&:hover': {
+                        transform: 'translateY(-2px)',
+                        boxShadow: '0 2px 0 #111',
+                      }
+                    }}>
+                      <KeyboardIcon sx={{ mr: 1, fontSize: 28 }} />
+                      F11
+                    </Box>
+                  </Box>
+                </Box>
+              </Box>
+              
+              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+                <Box sx={{ 
+                  minWidth: '36px', 
+                  height: '36px', 
+                  borderRadius: '50%', 
+                  bgcolor: '#ff5252', 
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 'bold',
+                  fontSize: '20px',
+                  mt: 0.5,
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
+                }}>
+                  2
+                </Box>
+                <Box>
+                  <Typography variant="h5" sx={{ color: '#333', fontWeight: 'bold', mb: 1, fontSize: '1.4rem' }}>
+                    Or click the button below
+                  </Typography>
+                  <Typography variant="body1" sx={{ color: '#555', mb: 2, fontSize: '1.1rem' }}>
+                    We'll try to activate fullscreen mode automatically:
+                  </Typography>
+                  <Button
+                    variant="contained"
+                    onClick={enterFullscreen}
+                    startIcon={<FullscreenIcon />}
+                    disabled={isRetrying}
+                    size="large"
+                    sx={{ 
+                      bgcolor: '#ff5252', 
+                      color: 'white', 
+                      fontWeight: 'bold',
+                      px: 4,
+                      py: 2,
+                      fontSize: '18px',
+                      borderRadius: '12px',
+                      '&:hover': {
+                        bgcolor: '#ff3838',
+                        boxShadow: '0 6px 16px rgba(255,82,82,0.4)'
+                      },
+                      transition: 'all 0.3s ease',
+                      boxShadow: '0 4px 12px rgba(255,82,82,0.3)',
+                      width: '100%',
+                      animation: isRetrying ? 'none' : 'bounce 1s infinite alternate',
+                      height: '60px'
+                    }}
+                  >
+                    {isRetrying ? 'ACTIVATING...' : 'ENTER FULLSCREEN MODE'}
+                  </Button>
+                </Box>
+              </Box>
+              
+              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+                <Box sx={{ 
+                  minWidth: '36px', 
+                  height: '36px', 
+                  borderRadius: '50%', 
+                  bgcolor: '#ff5252', 
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 'bold',
+                  fontSize: '20px',
+                  mt: 0.5,
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
+                }}>
+                  3
+                </Box>
+                <Box>
+                  <Typography variant="h5" sx={{ color: '#333', fontWeight: 'bold', mb: 1, fontSize: '1.4rem' }}>
+                    For Chrome/Edge users: Use keyboard shortcut
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <Typography variant="body1" sx={{ color: '#555', fontSize: '1.1rem' }}>
+                      • Windows/Linux: Press <strong>F11</strong>
+                    </Typography>
+                    <Typography variant="body1" sx={{ color: '#555', fontSize: '1.1rem' }}>
+                      • Mac: Press <strong>Fn + F11</strong> or <strong>⌘ + Ctrl + F</strong>
+                    </Typography>
+                  </Box>
+                </Box>
+              </Box>
+              
+              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+                <Box sx={{ 
+                  minWidth: '36px', 
+                  height: '36px', 
+                  borderRadius: '50%', 
+                  bgcolor: '#ff5252', 
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 'bold',
+                  fontSize: '20px',
+                  mt: 0.5,
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
+                }}>
+                  4
+                </Box>
+                <Box>
+                  <Typography variant="h5" sx={{ color: '#333', fontWeight: 'bold', mb: 1, fontSize: '1.4rem' }}>
+                    If nothing works, try a different browser
+                  </Typography>
+                  <Typography variant="body1" sx={{ color: '#555', fontSize: '1.1rem' }}>
+                    Chrome and Firefox have the best fullscreen support for exams.
+                  </Typography>
+                </Box>
+              </Box>
+            </Box>
+          </Paper>
+          
+          <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.9)', maxWidth: '600px', textAlign: 'center', fontSize: '1rem', fontWeight: 'bold', p: 2, borderRadius: '8px', bgcolor: 'rgba(255,82,82,0.2)' }}>
+            <strong>⚠️ Important:</strong> You cannot proceed with the exam until fullscreen mode is activated. This security measure prevents cheating during the exam.
+          </Typography>
+        </Box>
+      )}
+      
+      {children}
+      
+      {/* Snackbar for notifications */}
+      <Snackbar
+        open={showSnackbar}
+        autoHideDuration={6000}
+        onClose={() => setShowSnackbar(false)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert 
+          onClose={() => setShowSnackbar(false)} 
+          severity={snackbarSeverity} 
+          variant="filled"
+          sx={{ width: '100%' }}
+        >
+          {snackbarMessage}
+        </Alert>
+      </Snackbar>
+      
+      <style jsx global>{`
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        
+        @keyframes scaleIn {
+          from { transform: scale(0.8); opacity: 0; }
+          to { transform: scale(1); opacity: 1; }
+        }
+        
+        @keyframes pulse {
+          0% { transform: scale(1); box-shadow: 0 4px 0 #111; }
+          50% { transform: scale(1.05); box-shadow: 0 6px 0 #111; }
+          100% { transform: scale(1); box-shadow: 0 4px 0 #111; }
+        }
+        
+        @keyframes bounce {
+          0% { transform: translateY(0); }
+          100% { transform: translateY(-5px); }
+        }
+        
+        /* Add fullscreen compatibility styles */
+        :-webkit-full-screen {
+          width: 100%;
+          height: 100%;
+        }
+        
+        :-moz-full-screen {
+          width: 100%;
+          height: 100%;
+        }
+        
+        :-ms-fullscreen {
+          width: 100%;
+          height: 100%;
+        }
+        
+        :fullscreen {
+          width: 100%;
+          height: 100%;
+        }
+      `}</style>
+    </Box>
+  );
+};
+
+export default EnhancedFullscreenManager;
