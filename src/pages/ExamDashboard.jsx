@@ -665,15 +665,6 @@ const ExamDashboard = () => {
                     )}
                     <Box sx={{ display: 'flex', gap: 2 }}>
                       <Button
-                        variant="contained"
-                        color="primary"
-                        component={Link}
-                        to={`/exam-details/${exam.examId}`}
-                        size="small"
-                      >
-                        View Details
-                      </Button>
-                      <Button
                         variant="outlined"
                         component={Link}
                         to={`/attend-exam/${exam.examId}`}
