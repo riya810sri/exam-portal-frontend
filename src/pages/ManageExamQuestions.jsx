@@ -650,7 +650,7 @@ const ManageExamQuestions = () => {
               onClick={debugExport}
               disabled={exporting}
             >
-              {exporting ? '🔄 Testing...' : '🔧 Debug Export'}
+              {exporting ? '🔄 Testing...' : 'Export Questions'}
             </Button>
           )}
           <Button 
