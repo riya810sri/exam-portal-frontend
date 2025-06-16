@@ -80,6 +80,9 @@ const ManageExamQuestions = () => {
     severity: 'success'
   });
   
+  // State for debug export functionality
+  const [exporting, setExporting] = useState(false);
+  
   // Get user data to check admin status
   const userData = localStorage.getItem('user');
   const user = userData ? JSON.parse(userData) : null;
@@ -365,6 +368,83 @@ const ManageExamQuestions = () => {
     navigate(`/exam/${examId}/add-question`);
   };
 
+  // Debug export functionality - test export endpoint
+  const debugExport = async () => {
+    try {
+      setExporting(true);
+      console.log('🔧 [DEBUG-EXPORT] Starting debug export...');
+      console.log('🔧 [DEBUG-EXPORT] Exam ID:', examId);
+      console.log('🔧 [DEBUG-EXPORT] Questions count:', questions.length);
+      
+      const sessionId = localStorage.getItem("sessionId");
+      if (!sessionId) {
+        console.error('❌ [DEBUG-EXPORT] No session ID found');
+        setNotification({
+          open: true,
+          message: 'No authentication found. Please login again.',
+          severity: 'error'
+        });
+        return;
+      }
+      
+      console.log('✅ [DEBUG-EXPORT] Session ID found');
+      console.log('🌐 [DEBUG-EXPORT] API Base URL:', API_BASE_URL);
+      
+      // Test the export endpoint
+      const exportUrl = `${API_BASE_URL}/api/questions/export/${examId}?format=json`;
+      console.log('🔗 [DEBUG-EXPORT] Testing URL:', exportUrl);
+      
+      const response = await fetch(exportUrl, {
+        method: 'GET',
+        headers: {
+          'Authorization': sessionId,
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      console.log('📡 [DEBUG-EXPORT] Response status:', response.status);
+      console.log('📡 [DEBUG-EXPORT] Response headers:', Object.fromEntries(response.headers.entries()));
+      
+      if (response.ok) {
+        const data = await response.json();
+        console.log('✅ [DEBUG-EXPORT] Success! Response data:', data);
+        
+        // Download the file
+        const dataStr = JSON.stringify(data, null, 2);
+        const dataUri = `data:application/json;charset=utf-8,${encodeURIComponent(dataStr)}`;
+        const exportFileDefaultName = `debug_export_${examId}_${new Date().toISOString().split('T')[0]}.json`;
+        
+        const linkElement = document.createElement('a');
+        linkElement.setAttribute('href', dataUri);
+        linkElement.setAttribute('download', exportFileDefaultName);
+        linkElement.click();
+        
+        setNotification({
+          open: true,
+          message: 'Debug export successful! Check console for details.',
+          severity: 'success'
+        });
+      } else {
+        const errorText = await response.text();
+        console.error('❌ [DEBUG-EXPORT] Error response:', errorText);
+        setNotification({
+          open: true,
+          message: `Debug export failed: ${response.status} - ${errorText}`,
+          severity: 'error'
+        });
+      }
+    } catch (error) {
+      console.error('❌ [DEBUG-EXPORT] Exception:', error);
+      setNotification({
+        open: true,
+        message: `Debug export error: ${error.message}`,
+        severity: 'error'
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // Go back to available exams
   const handleBack = () => {
     navigate('/available-exams');
@@ -560,14 +640,28 @@ const ManageExamQuestions = () => {
       {/* Questions Table */}
       <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography variant="h6">Questions ({questions.length})</Typography>
-        <Button 
-          variant="contained" 
-          color="primary" 
-          startIcon={<AddIcon />}
-          onClick={handleAddQuestion}
-        >
-          Add New Question
-        </Button>
+        <Box sx={{ display: 'flex', gap: 2 }}>
+          {/* Debug Export Button - Only visible in development */}
+          {import.meta.env.DEV && (
+            <Button 
+              variant="outlined" 
+              color="warning" 
+              size="small"
+              onClick={debugExport}
+              disabled={exporting}
+            >
+              {exporting ? '🔄 Testing...' : 'Export Questions'}
+            </Button>
+          )}
+          <Button 
+            variant="contained" 
+            color="primary" 
+            startIcon={<AddIcon />}
+            onClick={handleAddQuestion}
+          >
+            Add New Question
+          </Button>
+        </Box>
       </Box>
 
       {questions.length > 0 ? (
