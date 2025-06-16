@@ -1745,15 +1745,6 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
           });
           handleSecurityViolation();
         } else {
-          // 🔌 [TEST-SOCKET] Send visibility change (tab focus) event
-          sendTestSecurityEvent(TEST_SECURITY_EVENTS.WINDOW_FOCUS, {
-            examId,
-                        currentQuestionIndex: currentIndex + 1,
-            hidden: true,
-            timestamp: new Date().toISOString()
-          });
-          handleSecurityViolation();
-        } else {
           // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
           securityUtils.reportSecurityEvent(examId, 'VISIBILITY_CHANGE', {
             currentQuestionIndex: currentIndex + 1,
