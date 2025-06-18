@@ -17,6 +17,12 @@ import {
   isTestSocketConnected
 } from '../config/testSocketConfig';
 
+// 🔌 [EXAM-MONITOR] Import exam monitoring utilities
+import examMonitor from '../utils/examMonitor';
+
+// 🔌 [TEST-SOCKET-MANAGER] Import test socket manager for direct access
+import testSocketManager from '../config/testSocketConfig';
+
 // MUI components for better UI
 import {
   Box, Card, CardContent, Typography, Button, CircularProgress,
