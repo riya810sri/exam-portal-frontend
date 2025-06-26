@@ -436,7 +436,27 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   useEffect(() => {
     if (!isAdmin && examId && !examCompleted) {
       activateSecurityMode();
-      
+      // const enableFullscreen = async () => {
+      //   try {
+      //     console.log('🖥️ [FULLSCREEN] Attempting to enter fullscreen mode');
+      //     const docElement = document.documentElement;
+
+      //     if (docElement.requestFullscreen) {
+      //       await docElement.requestFullscreen();
+      //     } else if (docElement.mozRequestFullScreen) { // Firefox
+      //       await docElement.mozRequestFullScreen();
+      //     } else if (docElement.webkitRequestFullscreen) { // Chrome, Safari, Opera
+      //       await docElement.webkitRequestFullscreen();
+      //     } else if (docElement.msRequestFullscreen) { // IE/Edge
+      //       await docElement.msRequestFullscreen();
+      //     }
+
+      //     console.log('🖥️ [FULLSCREEN] Successfully entered fullscreen mode');
+      //   } catch (error) {
+      //     console.error('🚨 [FULLSCREEN] Error enabling fullscreen mode:', error);
+      //   }
+      // };
+      // enableFullscreen();
       // 🔌 [INTEGRATED] Use existing examMonitor for comprehensive monitoring
       console.log('🔌 [INTEGRATED] Starting comprehensive exam monitoring');
       examMonitor.startMonitoring(examId);
@@ -476,7 +496,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     
     return () => {
       if (!isAdmin) {
-        deactivateSecurityMode();
+        // deactivateSecurityMode();
         
         // 🔌 [INTEGRATED] Stop exam monitoring
         console.log('🔌 [INTEGRATED] Stopping exam monitoring');
@@ -586,7 +606,27 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
             }
           }
         );
-        
+        const enableFullscreen = async () => {
+          try {
+            console.log('🖥️ [FULLSCREEN] Attempting to enter fullscreen mode');
+            const docElement = document.documentElement;
+
+            if (docElement.requestFullscreen) {
+              await docElement.requestFullscreen();
+            } else if (docElement.mozRequestFullScreen) { // Firefox
+              await docElement.mozRequestFullScreen();
+            } else if (docElement.webkitRequestFullscreen) { // Chrome, Safari, Opera
+              await docElement.webkitRequestFullscreen();
+            } else if (docElement.msRequestFullscreen) { // IE/Edge
+              await docElement.msRequestFullscreen();
+            }
+
+            console.log('🖥️ [FULLSCREEN] Successfully entered fullscreen mode');
+          } catch (error) {
+            console.error('🚨 [FULLSCREEN] Error enabling fullscreen mode:', error);
+          }
+        };
+        enableFullscreen();
         if (attendResponse) {
           console.log('✅ [FALLBACK] Direct exam attend successful after error:', attendResponse);
           
@@ -653,7 +693,27 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
               q.type === "MCQ" ? Array.isArray(q.options) && q.options.length > 0 : true
             );
           }
-          
+          const enableFullscreen = async () => {
+            try {
+              console.log('🖥️ [FULLSCREEN] Attempting to enter fullscreen mode');
+              const docElement = document.documentElement;
+
+              if (docElement.requestFullscreen) {
+                await docElement.requestFullscreen();
+              } else if (docElement.mozRequestFullScreen) { // Firefox
+                await docElement.mozRequestFullScreen();
+              } else if (docElement.webkitRequestFullscreen) { // Chrome, Safari, Opera
+                await docElement.webkitRequestFullscreen();
+              } else if (docElement.msRequestFullscreen) { // IE/Edge
+                await docElement.msRequestFullscreen();
+              }
+
+              console.log('🖥️ [FULLSCREEN] Successfully entered fullscreen mode');
+            } catch (error) {
+              console.error('🚨 [FULLSCREEN] Error enabling fullscreen mode:', error);
+            }
+          };
+          enableFullscreen();
           if (allQuestions.length > 0) {
             console.log(`✅ [STANDARD] Successfully loaded ${allQuestions.length} questions`);
             setQuestions(allQuestions);
@@ -969,7 +1029,27 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     
     // Fetch questions once on component mount
     fetchQuestions();
-    
+    const enableFullscreen = async () => {
+      try {
+        console.log('🖥️ [FULLSCREEN] Attempting to enter fullscreen mode');
+        const docElement = document.documentElement;
+
+        if (docElement.requestFullscreen) {
+          await docElement.requestFullscreen();
+        } else if (docElement.mozRequestFullScreen) { // Firefox
+          await docElement.mozRequestFullScreen();
+        } else if (docElement.webkitRequestFullscreen) { // Chrome, Safari, Opera
+          await docElement.webkitRequestFullscreen();
+        } else if (docElement.msRequestFullscreen) { // IE/Edge
+          await docElement.msRequestFullscreen();
+        }
+
+        console.log('🖥️ [FULLSCREEN] Successfully entered fullscreen mode');
+      } catch (error) {
+        console.error('🚨 [FULLSCREEN] Error enabling fullscreen mode:', error);
+      }
+    };
+    enableFullscreen();
     // If this is a new attempt, make sure we reset any previous answers
     if (isNewAttempt) {
       setUserAnswers({});

@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import examAttendanceApi from '../api/examAttendanceApi';
+import examAttendanceApi from        // Activate fullscreen mode and security
+        if (!isAdmin) {
+          console.log('🔥 [FULLSCREEN] Activating fullscreen immediately on exam start');
+          setFullscreenActive(true);
+          activateSecurityMode();
+        }pi/examAttendanceApi';
 import { EnhancedExamApi } from '../api/enhancedExamApi';
 import { useSessionConflict } from '../hooks/useSessionConflict';
 import SessionConflictModal from '../components/SessionConflictModal';
@@ -166,8 +171,9 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
         
         // Activate fullscreen mode and security
         if (!isAdmin) {
-          setFullscreenActive(true);
-          activateSecurityMode();
+          console.log('� [FULLSCREEN] Activating fullscreen immediately on exam start');
+          // setFullscreenActive(true);
+          // activateSecurityMode();
         }
         
       } catch (error) {
@@ -212,38 +218,38 @@ const AttendExam = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactivate
   }, [examId, isNewAttempt, enqueueSnackbar, isAdmin, activateSecurityMode, navigate]);
 
   // Handle fullscreen exit events
-  const handleFullscreenExit = useCallback((exitData) => {
-    // Record fullscreen exit
-    setFullscreenExits(prev => [...prev, exitData]);
+  // const handleFullscreenExit = useCallback((exitData) => {
+  //   // Record fullscreen exit
+  //   setFullscreenExits(prev => [...prev, exitData]);
     
-    // Send security event to server using our utility
-    securityUtils.reportFullscreenExit(examId, exitData.warningCount);
+  //   // Send security event to server using our utility
+  //   securityUtils.reportFullscreenExit(examId, exitData.warningCount);
     
-    // Show a warning to the user
-    enqueueSnackbar(
-      exitData.warningCount >= 3 
-        ? '⚠️ SEVERE WARNING: Multiple fullscreen exits detected! This incident will be reported.' 
-        : '⚠️ Warning: Exiting fullscreen is not allowed during the exam.',
-      {
-        variant: exitData.warningCount >= 3 ? 'error' : 'warning',
-        anchorOrigin: { vertical: 'top', horizontal: 'center' },
-        autoHideDuration: exitData.warningCount >= 3 ? 8000 : 5000
-      }
-    );
+  //   // Show a warning to the user
+  //   enqueueSnackbar(
+  //     exitData.warningCount >= 3 
+  //       ? '⚠️ SEVERE WARNING: Multiple fullscreen exits detected! This incident will be reported.' 
+  //       : '⚠️ Warning: Exiting fullscreen is not allowed during the exam.',
+  //     {
+  //       variant: exitData.warningCount >= 3 ? 'error' : 'warning',
+  //       anchorOrigin: { vertical: 'top', horizontal: 'center' },
+  //       autoHideDuration: exitData.warningCount >= 3 ? 8000 : 5000
+  //     }
+  //   );
     
-    // Auto-submit after too many warnings using our utility
-    if (securityUtils.shouldAutoSubmit(exitData.warningCount)) {
-      enqueueSnackbar('Multiple security violations detected. Exam will be submitted automatically.', {
-        variant: 'error',
-        anchorOrigin: { vertical: 'bottom', horizontal: 'center' }
-      });
+  //   // Auto-submit after too many warnings using our utility
+  //   if (securityUtils.shouldAutoSubmit(exitData.warningCount)) {
+  //     enqueueSnackbar('Multiple security violations detected. Exam will be submitted automatically.', {
+  //       variant: 'error',
+  //       anchorOrigin: { vertical: 'bottom', horizontal: 'center' }
+  //     });
       
-      // Submit after 3 seconds to allow user to read message
-      setTimeout(() => {
-        handleCompleteExam(true);
-      }, 3000);
-    }
-  }, [examId, enqueueSnackbar]);
+  //     // Submit after 3 seconds to allow user to read message
+  //     setTimeout(() => {
+  //       handleCompleteExam(true);
+  //     }, 3000);
+  //   }
+  // }, [examId, enqueueSnackbar]);
 
   // Fetch question data
   const fetchQuestion = async (pageNumber) => {
