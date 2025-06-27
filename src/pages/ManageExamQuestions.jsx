@@ -641,18 +641,16 @@ const ManageExamQuestions = () => {
       <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography variant="h6">Questions ({questions.length})</Typography>
         <Box sx={{ display: 'flex', gap: 2 }}>
-          {/* Debug Export Button - Only visible in development */}
-          {import.meta.env.DEV && (
-            <Button 
-              variant="outlined" 
-              color="warning" 
-              size="small"
-              onClick={debugExport}
-              disabled={exporting}
-            >
-              {exporting ? '🔄 Testing...' : 'Export Questions'}
-            </Button>
-          )}
+          {/* Export Button - Available in both development and production */}
+          <Button 
+            variant="outlined" 
+            color="secondary" 
+            size="small"
+            onClick={debugExport}
+            disabled={exporting}
+          >
+            {exporting ? '🔄 Exporting...' : 'Export Questions'}
+          </Button>
           <Button 
             variant="contained" 
             color="primary" 
