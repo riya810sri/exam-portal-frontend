@@ -27,6 +27,9 @@ jobs:
       - name: Build project
         run: npm run build
 
+      - name: temp env copy
+        run:  cp .env ./dist/
+
       - name: Copy .htaccess to dist (optional)
         run: cp .htaccess ./dist/
 
