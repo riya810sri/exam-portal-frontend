@@ -375,16 +375,6 @@ const Dashboard = () => {
       <h1 className="text-2xl font-bold mb-4">Dashboard</h1>
       <h2 className="text-xl mb-6">User Stats: {username}</h2>
       
-      {/* Exam Link */}
-      <div className="mb-4">
-        <Link 
-          to="/exam-dashboard" 
-          className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition duration-200 inline-block"
-        >
-          Exam Dashboard
-        </Link>
-      </div>
-      
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
