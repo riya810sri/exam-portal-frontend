@@ -351,22 +351,13 @@ const ExamResults = () => {
             )}
             
             {/* Actions */}
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 4 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'flex-start', mt: 4 }}>
               <Button
                 variant="outlined"
                 startIcon={<ArrowBack />}
-                onClick={() => navigate('/available-exams', { 
-                  state: { fromExamCompletion: true, completedExamId: examId }
-                })}
+                onClick={() => navigate('/exam-history')}
               >
                 Back to Exams
-              </Button>
-              
-              <Button
-                variant="contained"
-                onClick={() => navigate(`/exam-details/${examId}`)}
-              >
-                Exam Details
               </Button>
             </Box>
           </Paper>
