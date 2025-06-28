@@ -490,15 +490,6 @@ const ExamHistory = () => {
                       </TableBody>
                     </Table>
                   </TableContainer>
-                  <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end' }}>
-                    <Button
-                      variant="outlined"
-                      component={Link}
-                      to={`/exam-details/${exam.examId}`}
-                    >
-                      View Exam Details
-                    </Button>
-                  </Box>
                 </Box>
               )}
             </Paper>
