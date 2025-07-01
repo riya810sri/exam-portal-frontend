@@ -372,6 +372,9 @@ const Dashboard = () => {
     console.log(`✅ Exam "${exam.title}" status: defaulting to IN PROGRESS`);
     return { status: 'in-progress', label: 'In Progress', color: 'bg-yellow-500' };
   };
+  useEffect(() => {
+  fetchExamData();
+}, []);
 
   return (
     <div className="p-8">
@@ -459,23 +462,7 @@ const Dashboard = () => {
       <div className="mt-8">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-bold">Your Exams</h2>
-          {!basicDataLoaded ? (
-            <div className="text-gray-400">Loading...</div>
-          ) : combinedExams.length === 0 ? (
-            <button
-              onClick={fetchExamData}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition duration-200"
-            >
-              Load Detailed Data
-            </button>
-          ) : (
-            <button
-              onClick={fetchExamData}
-              className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md transition duration-200"
-            >
-              Refresh Data
-            </button>
-          )}
+          
         </div>
         
         {loading && combinedExams.length === 0 ? (
