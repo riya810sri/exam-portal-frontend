@@ -10,6 +10,9 @@ const MyExams = () => {
   const [activeTab, setActiveTab] = useState('completed');
   const [expandedCards, setExpandedCards] = useState(new Set());
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('latest');
   const itemsPerPage = 6; // 6 cards per page (2 rows x 3 columns)
 
   useEffect(() => {
@@ -85,11 +88,46 @@ const MyExams = () => {
   };
 
   // Pagination calculations
-  const totalExams = examHistory?.data?.exams?.length || 0;
+  const allExams = examHistory?.data?.exams || [];
+  
+  // Filter and search functionality
+  const filteredExams = allExams.filter(exam => {
+    // Search filter
+    const matchesSearch = exam.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         exam.description.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    // Status filter
+    let matchesStatus = true;
+    if (statusFilter === 'passed') {
+      matchesStatus = exam.hasPassed;
+    } else if (statusFilter === 'failed') {
+      matchesStatus = !exam.hasPassed;
+    }
+    
+    return matchesSearch && matchesStatus;
+  });
+
+  // Sort functionality
+  const sortedExams = [...filteredExams].sort((a, b) => {
+    switch (sortBy) {
+      case 'latest':
+        return new Date(b.latestAttemptDate) - new Date(a.latestAttemptDate);
+      case 'oldest':
+        return new Date(a.latestAttemptDate) - new Date(b.latestAttemptDate);
+      case 'title':
+        return a.title.localeCompare(b.title);
+      case 'bestScore':
+        return b.bestPercentage - a.bestPercentage;
+      default:
+        return 0;
+    }
+  });
+
+  const totalExams = sortedExams.length;
   const totalPages = Math.ceil(totalExams / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
-  const currentExams = examHistory?.data?.exams?.slice(startIndex, endIndex) || [];
+  const currentExams = sortedExams.slice(startIndex, endIndex);
 
   const goToPage = (page) => {
     setCurrentPage(page);
@@ -108,6 +146,22 @@ const MyExams = () => {
     }
   };
 
+  // Reset page when filters change
+  const handleSearchChange = (value) => {
+    setSearchTerm(value);
+    setCurrentPage(1);
+  };
+
+  const handleStatusFilterChange = (value) => {
+    setStatusFilter(value);
+    setCurrentPage(1);
+  };
+
+  const handleSortChange = (value) => {
+    setSortBy(value);
+    setCurrentPage(1);
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-6xl mx-auto">
@@ -118,9 +172,86 @@ const MyExams = () => {
           {totalExams > 0 && (
             <div className="mt-2 text-sm text-gray-500">
               Showing {startIndex + 1}-{Math.min(endIndex, totalExams)} of {totalExams} exams
+              {(searchTerm || statusFilter !== 'all') && (
+                <span className="ml-2 text-blue-600">
+                  (filtered from {allExams.length} total)
+                </span>
+              )}
             </div>
           )}
         </div>
+
+        {/* Search and Filter Bar */}
+        {allExams.length > 0 && (
+          <div className="mb-6 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Search Input */}
+              <div className="relative">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Search</label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Search exams by title or description..."
+                    value={searchTerm}
+                    onChange={(e) => handleSearchChange(e.target.value)}
+                    className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Status Filter */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Filter by Status</label>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => handleStatusFilterChange(e.target.value)}
+                  className="block w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-gray-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="all">All Status</option>
+                  <option value="passed">Passed Only</option>
+                  <option value="failed">Failed Only</option>
+                </select>
+              </div>
+
+              {/* Sort Dropdown */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Sort by</label>
+                <select
+                  value={sortBy}
+                  onChange={(e) => handleSortChange(e.target.value)}
+                  className="block w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-gray-900 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="latest">Latest First</option>
+                  <option value="oldest">Oldest First</option>
+                  <option value="title">Title A-Z</option>
+                  <option value="bestScore">Best Score</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Clear Filters Button */}
+            {(searchTerm || statusFilter !== 'all' || sortBy !== 'latest') && (
+              <div className="mt-3 flex justify-end">
+                <button
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                    setSortBy('latest');
+                    setCurrentPage(1);
+                  }}
+                  className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                >
+                  Clear all filters
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {loading ? (
           <div className="flex justify-center items-center h-64">
@@ -151,6 +282,27 @@ const MyExams = () => {
                 </div>
                 <h3 className="text-lg font-medium text-gray-900 mb-2">No exam history found</h3>
                 <p className="text-gray-500">You haven't taken any exams yet.</p>
+              </div>
+            ) : filteredExams.length === 0 ? (
+              <div className="text-center py-12">
+                <div className="text-gray-400 mb-4">
+                  <svg className="mx-auto h-12 w-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </div>
+                <h3 className="text-lg font-medium text-gray-900 mb-2">No exams found</h3>
+                <p className="text-gray-500 mb-4">Try adjusting your search or filter criteria.</p>
+                <button
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                    setSortBy('latest');
+                    setCurrentPage(1);
+                  }}
+                  className="text-blue-600 hover:text-blue-800 font-medium"
+                >
+                  Clear all filters
+                </button>
               </div>
             ) : (
               <div>
