@@ -73,7 +73,10 @@ const Dashboard = () => {
       
       // Fetch user's exam history and attempted exams
       const data = await examAttendanceApi.getMyExamHistory(sessionId);
+      // console.log("This is Data 1", data.data.summary);
+
       const data2 = await examAttendanceApi.getMyExams(sessionId);
+      // console.log("This is Data 2", data2);
       
       // Fetch all available exams
       const allExamsResponse = await apiRequest(
@@ -93,13 +96,13 @@ const Dashboard = () => {
       
       if (data && typeof data === 'object') {
         // Handle different response structures
-        const userAttemptedExams = Array.isArray(data2.exams) ? data2.exams : [];
+        const userAttemptedExams = Array.isArray(data.exams) ? data.exams : [];
         const examHistoryExams = Array.isArray(data.exams) ? data.exams : [];
         const allAvailableExams = Array.isArray(allExamsResponse.exams) ? allExamsResponse.exams : 
                                   Array.isArray(allExamsResponse) ? allExamsResponse : [];
         
-        setExams(userAttemptedExams);
-        setAllAvailableExams(allAvailableExams);
+        setExams(examHistoryExams);
+        setAllAvailableExams(examHistoryExams);
         
         // Combine and merge exams - prioritize user's attempted exams with their attempt data
         const combinedExamsMap = new Map();
@@ -216,10 +219,10 @@ const Dashboard = () => {
           }).length;
           
           const calculatedSummary = {
-            totalExams: combinedExamsList.length,
-            totalAttempts: totalAttempts,
-            completedAttempts: completedAttempts,
-            passedExams: passedExams
+            totalExams: data.data.summary.totalExams,
+            totalAttempts: data.data.summary.totalAttempts,
+            completedAttempts: data.data.summary.totalExams,
+            passedExams: data.data.summary.passedExams
           };
           
           console.log('Dashboard - Final calculated summary:', calculatedSummary);
