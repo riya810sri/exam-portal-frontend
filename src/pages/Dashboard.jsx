@@ -73,8 +73,10 @@ const Dashboard = () => {
       
       // Fetch user's exam history and attempted exams
       const data = await examAttendanceApi.getMyExamHistory(sessionId);
+      console.log("data 1", data.data.summary)
       const data2 = await examAttendanceApi.getMyExams(sessionId);
-      
+      console.log("data 2", data2)
+
       // Fetch all available exams
       const allExamsResponse = await apiRequest(
         EndPOINTS.examFetch,
@@ -216,10 +218,10 @@ const Dashboard = () => {
           }).length;
           
           const calculatedSummary = {
-            totalExams: combinedExamsList.length,
-            totalAttempts: totalAttempts,
-            completedAttempts: completedAttempts,
-            passedExams: passedExams
+            totalExams: data.data.summary.totalExams ,
+            totalAttempts: data.data.summary.totalAttempts,
+            completedAttempts: data.data.summary.totalExams,
+            passedExams: data.data.summary.passedExams
           };
           
           console.log('Dashboard - Final calculated summary:', calculatedSummary);
@@ -370,6 +372,11 @@ const Dashboard = () => {
     return { status: 'in-progress', label: 'In Progress', color: 'bg-yellow-500' };
   };
 
+  useEffect(() => {
+    fetchExamData();
+  },);
+
+
   return (
     <div className="p-8">
       <h1 className="text-2xl font-bold mb-4">Dashboard</h1>
@@ -456,23 +463,6 @@ const Dashboard = () => {
       <div className="mt-8">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-bold">Your Exams</h2>
-          {!basicDataLoaded ? (
-            <div className="text-gray-400">Loading...</div>
-          ) : combinedExams.length === 0 ? (
-            <button
-              onClick={fetchExamData}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition duration-200"
-            >
-              Load Detailed Data
-            </button>
-          ) : (
-            <button
-              onClick={fetchExamData}
-              className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md transition duration-200"
-            >
-              Refresh Data
-            </button>
-          )}
         </div>
         
         {loading && combinedExams.length === 0 ? (
