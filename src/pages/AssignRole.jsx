@@ -7,7 +7,9 @@ const AssignRole = () => {
   const location = useLocation();
   const [formData, setFormData] = useState({
     userId: '',
-    roleId: ''
+    roleId: '',
+    rolename: '',
+    role: '' // Add role field for backend compatibility
   });
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
@@ -66,10 +68,24 @@ const AssignRole = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: name === 'roleId' ? parseInt(value) : value
-    }));
+    
+    if (name === 'roleId') {
+      // Find the selected role to get both roleId and rolename
+      const selectedRole = roles.find(role => role.id === parseInt(value));
+      setFormData(prev => ({
+        ...prev,
+        roleId: parseInt(value),
+        rolename: selectedRole ? selectedRole.name : '',
+        role: selectedRole ? selectedRole.name : '' // Add role field for backend
+      }));
+      console.log('Selected role:', selectedRole);
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        [name]: value
+      }));
+    }
+    
     setSuccess('');
     setError('');
   };
@@ -80,22 +96,32 @@ const AssignRole = () => {
     setSuccess('');
     setError('');
 
-    if (!formData.userId || !formData.roleId) {
+    if (!formData.userId || !formData.roleId || !formData.role) {
       setError('Please select both user and role');
       setLoading(false);
       return;
     }
 
     try {
-      console.log('Assigning role with data:', formData);
-      const response = await assignRole(formData);
+      console.log('Form data before submission:', formData);
+      
+      // Create payload with all necessary fields
+      const payload = {
+        userId: formData.userId,
+        roleId: formData.roleId,
+        role: formData.role, // Role name as string
+        rolename: formData.rolename // Additional role name field
+      };
+      
+      console.log('Assigning role with payload:', payload);
+      const response = await assignRole(payload);
       console.log('Assignment response:', response);
       
       // Handle different response formats
       if (response.success || response.message?.includes('successfully')) {
         const successMessage = response.message || 'Role assigned successfully!';
         setSuccess(successMessage);
-        setFormData({ userId: '', roleId: '' });
+        setFormData({ userId: '', roleId: '', rolename: '', role: '' });
       } else {
         throw new Error(response.message || 'Failed to assign role');
       }
@@ -105,6 +131,9 @@ const AssignRole = () => {
         navigate('/login');
       } else if (err.response?.data?.message) {
         setError(err.response.data.message);
+      } else if (err.response?.data?.error) {
+        // Handle validation errors specifically
+        setError(err.response.data.error);
       } else if (err.message) {
         setError(err.message);
       } else {
@@ -190,6 +219,11 @@ const AssignRole = () => {
                   </option>
                 ))}
               </select>
+              {formData.rolename && (
+                <p className="mt-2 text-sm text-blue-600">
+                  Selected role: {formData.rolename}
+                </p>
+              )}
               {roles.length === 0 && !dataLoading && (
                 <p className="mt-2 text-xs text-orange-600">
                   No roles found. Please create a role first or refresh the list.

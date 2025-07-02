@@ -374,7 +374,7 @@ const Dashboard = () => {
 
   useEffect(() => {
     fetchExamData();
-  },);
+  }, []); // Empty dependency array ensures it runs only once on component mount
 
 
   return (
