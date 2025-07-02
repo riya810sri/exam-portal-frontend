@@ -73,10 +73,7 @@ const Dashboard = () => {
       
       // Fetch user's exam history and attempted exams
       const data = await examAttendanceApi.getMyExamHistory(sessionId);
-      // console.log("This is Data 1", data.data.summary);
-
       const data2 = await examAttendanceApi.getMyExams(sessionId);
-      // console.log("This is Data 2", data2);
       
       // Fetch all available exams
       const allExamsResponse = await apiRequest(
@@ -96,13 +93,13 @@ const Dashboard = () => {
       
       if (data && typeof data === 'object') {
         // Handle different response structures
-        const userAttemptedExams = Array.isArray(data.exams) ? data.exams : [];
+        const userAttemptedExams = Array.isArray(data2.exams) ? data2.exams : [];
         const examHistoryExams = Array.isArray(data.exams) ? data.exams : [];
         const allAvailableExams = Array.isArray(allExamsResponse.exams) ? allExamsResponse.exams : 
                                   Array.isArray(allExamsResponse) ? allExamsResponse : [];
         
-        setExams(examHistoryExams);
-        setAllAvailableExams(examHistoryExams);
+        setExams(userAttemptedExams);
+        setAllAvailableExams(allAvailableExams);
         
         // Combine and merge exams - prioritize user's attempted exams with their attempt data
         const combinedExamsMap = new Map();
@@ -219,10 +216,10 @@ const Dashboard = () => {
           }).length;
           
           const calculatedSummary = {
-            totalExams: data.data.summary.totalExams,
-            totalAttempts: data.data.summary.totalAttempts,
-            completedAttempts: data.data.summary.totalExams,
-            passedExams: data.data.summary.passedExams
+            totalExams: combinedExamsList.length,
+            totalAttempts: totalAttempts,
+            completedAttempts: completedAttempts,
+            passedExams: passedExams
           };
           
           console.log('Dashboard - Final calculated summary:', calculatedSummary);
@@ -372,9 +369,6 @@ const Dashboard = () => {
     console.log(`✅ Exam "${exam.title}" status: defaulting to IN PROGRESS`);
     return { status: 'in-progress', label: 'In Progress', color: 'bg-yellow-500' };
   };
-  useEffect(() => {
-  fetchExamData();
-}, []);
 
   return (
     <div className="p-8">
@@ -462,7 +456,23 @@ const Dashboard = () => {
       <div className="mt-8">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-bold">Your Exams</h2>
-          
+          {!basicDataLoaded ? (
+            <div className="text-gray-400">Loading...</div>
+          ) : combinedExams.length === 0 ? (
+            <button
+              onClick={fetchExamData}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition duration-200"
+            >
+              Load Detailed Data
+            </button>
+          ) : (
+            <button
+              onClick={fetchExamData}
+              className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md transition duration-200"
+            >
+              Refresh Data
+            </button>
+          )}
         </div>
         
         {loading && combinedExams.length === 0 ? (
