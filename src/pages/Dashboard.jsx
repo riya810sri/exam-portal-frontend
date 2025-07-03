@@ -30,7 +30,6 @@ const Dashboard = () => {
     // Only fetch basic user data on initial load
     fetchBasicUserData();
   }, []);
-
   const fetchBasicUserData = async () => {
     try {
       setLoading(true);
@@ -192,7 +191,7 @@ const Dashboard = () => {
         // Calculate summary statistics from combined exams data
         if (data.summary) {
           console.log('Dashboard - Using summary from API:', data.summary);
-          setExamSummary(data.summary);
+          setExamSummary(data.data.summary);
         } else {
           const totalAttempts = combinedExamsList.reduce((sum, exam) => {
             const userStatus = exam.userStatus || {};
@@ -387,7 +386,7 @@ const Dashboard = () => {
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
           <h3 className="text-gray-400 mb-2">Total Available</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{combinedExams.length > 0 ? combinedExams.length : "--"}</span>
+            <span className="text-3xl">{combinedExams.length > 0 ? combinedExams.length : "0" || "--"}</span>
             <span className="text-2xl text-gray-600">📚</span>
           </div>
           {combinedExams.length === 0 && (
@@ -398,7 +397,7 @@ const Dashboard = () => {
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
           <h3 className="text-gray-400 mb-2">Total Attempts</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.totalAttempts : "--"}</span>
+            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.totalAttempts : examSummary.totalAttempts || "--"}</span>
             <span className="text-2xl text-gray-600">📖</span>
           </div>
           {combinedExams.length === 0 && (
@@ -409,7 +408,7 @@ const Dashboard = () => {
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
           <h3 className="text-gray-400 mb-2">Completed Exams</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.completedAttempts : "--"}</span>
+            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.completedAttempts : examSummary.totalExams || "--"}</span>
             <span className="text-2xl text-gray-600">✅</span>
           </div>
           {combinedExams.length === 0 && (
@@ -420,7 +419,7 @@ const Dashboard = () => {
         <div className="bg-gray-800 p-4 rounded-lg flex flex-col items-center">
           <h3 className="text-gray-400 mb-2">Passed Exams</h3>
           <div className="flex justify-between w-full items-center">
-            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.passedExams : "--"}</span>
+            <span className="text-3xl">{combinedExams.length > 0 ? examSummary.passedExams : examSummary.passedExams || "--"}</span>
             <span className="text-2xl text-gray-600">🏆</span>
           </div>
           {combinedExams.length === 0 && (
@@ -439,15 +438,7 @@ const Dashboard = () => {
           <div className="font-bold text-lg">My Exams</div>
           <div className="text-sm opacity-90">View your attempted exams</div>
         </Link>
-        
-        <Link 
-          to="/all-exam"
-          className="bg-green-600 hover:bg-green-700 text-white p-6 rounded-lg text-center transition duration-200"
-        >
-          <div className="text-2xl mb-2">🎯</div>
-          <div className="font-bold text-lg">All Exams</div>
-          <div className="text-sm opacity-90">Browse available exams</div>
-        </Link>
+      
         
         <Link 
           to="/exam-history"
