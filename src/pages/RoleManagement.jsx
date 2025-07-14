@@ -175,15 +175,7 @@ const RoleManagement = () => {
 
   return (
     <div className="max-w-6xl mx-auto p-6 bg-white min-h-screen">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold text-gray-800">Role Management</h1>
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-        >
-          ➕ Create New Role
-        </button>
-      </div>
+
 
       {/* Success/Error Messages */}
       {success && (
