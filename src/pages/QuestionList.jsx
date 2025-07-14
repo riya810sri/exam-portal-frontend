@@ -23,6 +23,9 @@ import examMonitor from '../utils/examMonitor';
 // 🔌 [TEST-SOCKET-MANAGER] Import test socket manager for direct access
 import testSocketManager from '../config/testSocketConfig';
 
+// 🔒 [SECURITY] Import security utilities
+import securityUtils from '../utils/securityUtils';
+
 // MUI components for better UI
 import {
   Box, Card, CardContent, Typography, Button, CircularProgress,
@@ -32,7 +35,7 @@ import {
 } from '@mui/material';
 import {
   ArrowForward, ArrowBack, Check, Delete, Add, Timer, Help,
-  FirstPage, LastPage, Refresh, SkipNext, WarningAmber
+  FirstPage, LastPage, Refresh, SkipNext, WarningAmber, Fullscreen
 } from '@mui/icons-material';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
@@ -205,6 +208,10 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
   const [remindMeQuestions, setRemindMeQuestions] = useState({});
   // Flag to check if submission is allowed
   const [canSubmit, setCanSubmit] = useState(false);
+  
+  // 🔒 [FULLSCREEN-SECURITY] Track fullscreen state for question visibility
+  const [isInFullscreen, setIsInFullscreen] = useState(false);
+  const [questionsBlocked, setQuestionsBlocked] = useState(false);
 
   // 🆕 [ENHANCED] Session conflict management integration
   const {
@@ -515,6 +522,117 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       }
     };
   }, [isAdmin, examId, examCompleted, activateSecurityMode, deactivateSecurityMode, examTitle, isNewAttempt]);
+
+  // 🔒 [FULLSCREEN-SECURITY] Monitor fullscreen state for question visibility
+  useEffect(() => {
+    if (!isAdmin && examId && !examCompleted) {
+      // Check initial fullscreen state
+      const checkInitialFullscreenState = () => {
+        const isCurrentlyFullscreen = !!(
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement
+        );
+        
+        console.log(`🔒 [FULLSCREEN-SECURITY] Initial fullscreen state: ${isCurrentlyFullscreen ? 'ACTIVE' : 'INACTIVE'}`);
+        setIsInFullscreen(isCurrentlyFullscreen);
+        
+        // If not in fullscreen initially, block questions until fullscreen is entered
+        if (!isCurrentlyFullscreen) {
+          console.log('🚫 [FULLSCREEN-SECURITY] Not in fullscreen initially - blocking questions');
+          setQuestionsBlocked(true);
+        } else {
+          console.log('✅ [FULLSCREEN-SECURITY] In fullscreen initially - allowing questions');
+          setQuestionsBlocked(false);
+        }
+      };
+      
+      // Check initial state
+      checkInitialFullscreenState();
+      
+      // Add fullscreen change listeners
+      const handleFullscreenChangeEvent = () => {
+        const isCurrentlyFullscreen = !!(
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement
+        );
+        
+        console.log(`🔒 [FULLSCREEN-SECURITY] Fullscreen state changed: ${isCurrentlyFullscreen ? 'ENTERED' : 'EXITED'}`);
+        
+        setIsInFullscreen(isCurrentlyFullscreen);
+        
+        if (!isCurrentlyFullscreen) {
+          // User exited fullscreen - hide questions
+          console.log('🚫 [FULLSCREEN-SECURITY] Fullscreen exited - blocking questions');
+          setQuestionsBlocked(true);
+        } else {
+          // User entered fullscreen - show questions
+          console.log('✅ [FULLSCREEN-SECURITY] Fullscreen entered - unblocking questions');
+          setQuestionsBlocked(false);
+        }
+      };
+      
+      // Add event listeners for all browsers
+      document.addEventListener('fullscreenchange', handleFullscreenChangeEvent);
+      document.addEventListener('webkitfullscreenchange', handleFullscreenChangeEvent);
+      document.addEventListener('mozfullscreenchange', handleFullscreenChangeEvent);
+      document.addEventListener('MSFullscreenChange', handleFullscreenChangeEvent);
+      
+      return () => {
+        // Remove event listeners
+        document.removeEventListener('fullscreenchange', handleFullscreenChangeEvent);
+        document.removeEventListener('webkitfullscreenchange', handleFullscreenChangeEvent);
+        document.removeEventListener('mozfullscreenchange', handleFullscreenChangeEvent);
+        document.removeEventListener('MSFullscreenChange', handleFullscreenChangeEvent);
+      };
+    }
+  }, [isAdmin, examId, examCompleted]);
+
+  // 🔒 [FULLSCREEN-SECURITY] Monitor fullscreen state for question visibility
+  useEffect(() => {
+    if (!isAdmin && examId && !examCompleted) {
+      // Check initial fullscreen state
+      const checkInitialFullscreenState = () => {
+        const isCurrentlyFullscreen = !!(
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement
+        );
+        
+        console.log(`🔒 [FULLSCREEN-SECURITY] Initial fullscreen state: ${isCurrentlyFullscreen ? 'FULLSCREEN' : 'NOT FULLSCREEN'}`);
+        setIsInFullscreen(isCurrentlyFullscreen);
+        
+        // If not in fullscreen initially, block questions immediately
+        if (!isCurrentlyFullscreen) {
+          console.log('🚫 [FULLSCREEN-SECURITY] Not in fullscreen initially - blocking questions');
+          setQuestionsBlocked(true);
+        } else {
+          console.log('✅ [FULLSCREEN-SECURITY] In fullscreen initially - allowing questions');
+          setQuestionsBlocked(false);
+        }
+      };
+      
+      // Check initial state after a short delay to ensure security mode is activated
+      setTimeout(checkInitialFullscreenState, 1500);
+      
+      // Monitor fullscreen state changes
+      document.addEventListener('fullscreenchange', checkInitialFullscreenState);
+      document.addEventListener('webkitfullscreenchange', checkInitialFullscreenState);
+      document.addEventListener('mozfullscreenchange', checkInitialFullscreenState);
+      document.addEventListener('MSFullscreenChange', checkInitialFullscreenState);
+      
+      return () => {
+        document.removeEventListener('fullscreenchange', checkInitialFullscreenState);
+        document.removeEventListener('webkitfullscreenchange', checkInitialFullscreenState);
+        document.removeEventListener('mozfullscreenchange', checkInitialFullscreenState);
+        document.removeEventListener('MSFullscreenChange', checkInitialFullscreenState);
+      };
+    }
+  }, [isAdmin, examId, examCompleted]);
 
   // 🆕 [ENHANCED] Enhanced startExamSession with conflict detection
   const startExamSession = useCallback(async () => {
@@ -1566,6 +1684,33 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
     navigate(`/exam/${examId}`);
   };
 
+  // 🔒 [FULLSCREEN-SECURITY] Function to request fullscreen mode
+  const requestFullscreen = useCallback(async () => {
+    try {
+      console.log('🔒 [FULLSCREEN-SECURITY] Attempting to enter fullscreen mode');
+      const element = document.documentElement;
+      
+      if (element.requestFullscreen) {
+        await element.requestFullscreen();
+      } else if (element.mozRequestFullScreen) { // Firefox
+        await element.mozRequestFullScreen();
+      } else if (element.webkitRequestFullscreen) { // Chrome, Safari, Opera
+        await element.webkitRequestFullscreen();
+      } else if (element.msRequestFullscreen) { // IE/Edge
+        await element.msRequestFullscreen();
+      } else {
+        console.error('🚫 [FULLSCREEN-SECURITY] Fullscreen API not supported');
+        alert('Fullscreen mode is required but not supported by your browser.');
+        return;
+      }
+      
+      console.log('✅ [FULLSCREEN-SECURITY] Fullscreen request initiated');
+    } catch (error) {
+      console.error('🚫 [FULLSCREEN-SECURITY] Error requesting fullscreen:', error);
+      alert('Failed to enter fullscreen mode. Please try again or use F11.');
+    }
+  }, []);
+
   const formatTime = (seconds) => {
     if (seconds === null) return "--:--";
     const mins = Math.floor(seconds / 60);
@@ -1805,7 +1950,23 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       };
 
       const handleFullscreenChange = () => {
-        if (!document.fullscreenElement) {
+        const isCurrentlyFullscreen = !!(
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement
+        );
+        
+        console.log(`🔒 [FULLSCREEN-SECURITY] Fullscreen state changed: ${isCurrentlyFullscreen ? 'ENTERED' : 'EXITED'}`);
+        
+        // Update fullscreen state
+        setIsInFullscreen(isCurrentlyFullscreen);
+        
+        if (!isCurrentlyFullscreen) {
+          // User exited fullscreen - hide questions
+          console.log('🚫 [FULLSCREEN-SECURITY] Fullscreen exited - blocking questions');
+          setQuestionsBlocked(true);
+          
           // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
           securityUtils.reportSecurityEvent(examId, 'FULLSCREEN_EXIT', {
             currentQuestionIndex: currentIndex + 1,
@@ -1813,6 +1974,10 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
           });
           handleSecurityViolation();
         } else {
+          // User entered fullscreen - show questions
+          console.log('✅ [FULLSCREEN-SECURITY] Fullscreen entered - unblocking questions');
+          setQuestionsBlocked(false);
+          
           // 🔌 [INTEGRATED] Send security event via securityUtils (includes test socket)
           securityUtils.reportSecurityEvent(examId, 'FULLSCREEN_ENTER', {
             currentQuestionIndex: currentIndex + 1,
@@ -2396,15 +2561,18 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                       {questions.map((question, idx) => (
                         <QuestionNumberButton
                           key={question._id || idx}
-                          onClick={() => setCurrentIndexAndScroll(idx)}
+                          onClick={() => !questionsBlocked && setCurrentIndexAndScroll(idx)}
                           status={getQuestionStatus(question._id)}
                           variant={currentIndex === idx ? "contained" : "outlined"}
                           current={currentIndex === idx}
                           data-question-idx={idx}
                           className="question-number-button"
+                          disabled={questionsBlocked}
                           sx={{
                             flexShrink: 0, // Prevent button shrinking
                             mb: 1, // Consistent margin
+                            opacity: questionsBlocked ? 0.5 : 1,
+                            cursor: questionsBlocked ? 'not-allowed' : 'pointer'
                           }}
                         >
                           {idx + 1}
@@ -2516,89 +2684,195 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                       className="question-content-scrollable"
                       id="question-content-container"
                     >
-                      <QuestionPaper elevation={0}>
-                        <Typography 
-                          variant="h6" 
-                          gutterBottom
-                          sx={{
-                            color: '#1976d2',
-                            fontWeight: 600,
-                            mb: 3
-                          }}
-                        >
-                          {questions[currentIndex].questionText || questions[currentIndex].text}
-                        </Typography>
-
-                        <Box sx={{ flex: 1 }}>
-                          {questions[currentIndex].type === "MCQ" ? (
-                            <RadioGroup
-                              value={userAnswers[questions[currentIndex]._id] || ''}
-                              onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
-                            >
-                              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                                {/* 🛡️ [SAFETY] Add safety check for options array */}
-                                {(questions[currentIndex].options && Array.isArray(questions[currentIndex].options)) ? 
-                                  questions[currentIndex].options.map((opt, idx) => (
-                                    <OptionButton
-                                      key={idx}
-                                      selected={userAnswers[questions[currentIndex]._id] === opt}
-                                      onClick={() => handleAnswerChange(questions[currentIndex]._id, opt)}
-                                    >
-                                      <FormControlLabel
-                                        value={opt}
-                                        control={
-                                          <Radio 
-                                            sx={{
-                                              color: '#1976d2',
-                                            '&.Mui-checked': {
-                                              color: '#1976d2'
-                                            }
-                                          }}
-                                        />
-                                      }
-                                      label={opt}
-                                      sx={{ 
-                                        width: '100%',
-                                        m: 0,
-                                        '& .MuiTypography-root': {
-                                          color: userAnswers[questions[currentIndex]._id] === opt ? '#1976d2' : 'inherit'
-                                        }
-                                      }}
-                                    />
-                                  </OptionButton>
-                                  ))
-                                : (
-                                  <Alert severity="warning" sx={{ mt: 2 }}>
-                                    No options available for this question.
-                                  </Alert>
-                                )}
-                              </Box>
-                            </RadioGroup>
-                          ) : (
-                            <TextField
-                              fullWidth
-                              multiline
-                              rows={4}
-                              placeholder="Write your answer here..."
-                              variant="outlined"
-                              value={userAnswers[questions[currentIndex]._id] || ''}
-                              onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
-                              sx={{ 
-                                '& .MuiOutlinedInput-root': {
-                                  bgcolor: '#ffffff',
-                                  borderRadius: 2,
-                                  '&:hover fieldset': {
-                                    borderColor: '#1976d2'
-                                  },
-                                  '&.Mui-focused fieldset': {
-                                    borderColor: '#1976d2'
-                                  }
-                                }
-                              }}
-                            />
-                          )}
+                      {/* 🔒 [FULLSCREEN-SECURITY] Conditional rendering based on fullscreen state */}
+                      {questionsBlocked && !isAdmin ? (
+                        // Show fullscreen warning instead of questions
+                        <Box sx={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          height: '100%',
+                          textAlign: 'center',
+                          bgcolor: '#fff3e0',
+                          border: '2px dashed #ff9800',
+                          borderRadius: 2,
+                          p: 4
+                        }}>
+                          <Typography 
+                            variant="h4" 
+                            sx={{ 
+                              color: '#e65100',
+                              mb: 2,
+                              fontSize: '3rem'
+                            }}
+                          >
+                            🔒
+                          </Typography>
+                          
+                          <Typography 
+                            variant="h5" 
+                            sx={{ 
+                              color: '#e65100',
+                              fontWeight: 700,
+                              mb: 2
+                            }}
+                          >
+                            Questions Blocked
+                          </Typography>
+                          
+                          <Typography 
+                            variant="h6" 
+                            sx={{ 
+                              color: '#ef6c00',
+                              fontWeight: 600,
+                              mb: 3,
+                              maxWidth: '500px'
+                            }}
+                          >
+                            You have exited fullscreen mode. For security reasons, questions are not accessible outside fullscreen mode.
+                          </Typography>
+                          
+                          <Typography 
+                            variant="body1" 
+                            sx={{ 
+                              color: '#bf360c',
+                              mb: 4,
+                              maxWidth: '400px'
+                            }}
+                          >
+                            Please return to fullscreen mode to continue the exam. Press F11 or use your browser's fullscreen option to proceed.
+                          </Typography>
+                          
+                          <Button
+                            variant="contained"
+                            size="large"
+                            onClick={() => {
+                              // Try to enter fullscreen programmatically
+                              const element = document.documentElement;
+                              if (element.requestFullscreen) {
+                                element.requestFullscreen().catch(console.error);
+                              } else if (element.mozRequestFullScreen) {
+                                element.mozRequestFullScreen();
+                              } else if (element.webkitRequestFullscreen) {
+                                element.webkitRequestFullscreen();
+                              } else if (element.msRequestFullscreen) {
+                                element.msRequestFullscreen();
+                              }
+                            }}
+                            startIcon={<Fullscreen />}
+                            sx={{
+                              bgcolor: '#ff9800',
+                              color: '#fff',
+                              fontWeight: 600,
+                              py: 1.5,
+                              px: 4,
+                              fontSize: '1.1rem',
+                              '&:hover': {
+                                bgcolor: '#f57c00'
+                              }
+                            }}
+                          >
+                            Enter Fullscreen Mode
+                          </Button>
+                          
+                          <Typography 
+                            variant="caption" 
+                            sx={{ 
+                              color: '#bf360c',
+                              mt: 3,
+                              fontStyle: 'italic'
+                            }}
+                          >
+                            This action has been logged for security purposes.
+                          </Typography>
                         </Box>
-                      </QuestionPaper>
+                      ) : (
+                        // Show normal question content when in fullscreen or admin
+                        <QuestionPaper elevation={0}>
+                          <Typography 
+                            variant="h6" 
+                            gutterBottom
+                            sx={{
+                              color: '#1976d2',
+                              fontWeight: 600,
+                              mb: 3
+                            }}
+                          >
+                            {questions[currentIndex].questionText || questions[currentIndex].text}
+                          </Typography>
+
+                          <Box sx={{ flex: 1 }}>
+                            {questions[currentIndex].type === "MCQ" ? (
+                              <RadioGroup
+                                value={userAnswers[questions[currentIndex]._id] || ''}
+                                onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
+                              >
+                                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                                  {/* 🛡️ [SAFETY] Add safety check for options array */}
+                                  {(questions[currentIndex].options && Array.isArray(questions[currentIndex].options)) ? 
+                                    questions[currentIndex].options.map((opt, idx) => (
+                                      <OptionButton
+                                        key={idx}
+                                        selected={userAnswers[questions[currentIndex]._id] === opt}
+                                        onClick={() => handleAnswerChange(questions[currentIndex]._id, opt)}
+                                      >
+                                        <FormControlLabel
+                                          value={opt}
+                                          control={
+                                            <Radio 
+                                              sx={{
+                                                color: '#1976d2',
+                                              '&.Mui-checked': {
+                                                color: '#1976d2'
+                                              }
+                                            }}
+                                          />
+                                        }
+                                        label={opt}
+                                        sx={{ 
+                                          width: '100%',
+                                          m: 0,
+                                          '& .MuiTypography-root': {
+                                            color: userAnswers[questions[currentIndex]._id] === opt ? '#1976d2' : 'inherit'
+                                          }
+                                        }}
+                                      />
+                                    </OptionButton>
+                                    ))
+                                  : (
+                                    <Alert severity="warning" sx={{ mt: 2 }}>
+                                      No options available for this question.
+                                    </Alert>
+                                  )}
+                                </Box>
+                              </RadioGroup>
+                            ) : (
+                              <TextField
+                                fullWidth
+                                multiline
+                                rows={4}
+                                placeholder="Write your answer here..."
+                                variant="outlined"
+                                value={userAnswers[questions[currentIndex]._id] || ''}
+                                onChange={(e) => handleAnswerChange(questions[currentIndex]._id, e.target.value)}
+                                sx={{ 
+                                  '& .MuiOutlinedInput-root': {
+                                    bgcolor: '#ffffff',
+                                    borderRadius: 2,
+                                    '&:hover fieldset': {
+                                      borderColor: '#1976d2'
+                                    },
+                                    '&.Mui-focused fieldset': {
+                                      borderColor: '#1976d2'
+                                    }
+                                  }
+                                }}
+                              />
+                            )}
+                          </Box>
+                        </QuestionPaper>
+                      )}
                     </Box>
 
                     <Box sx={{
@@ -2613,7 +2887,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                       <NavigationButton
                         variant="outlined"
                         onClick={handlePrevious}
-                        disabled={currentIndex === 0 || loading}
+                        disabled={currentIndex === 0 || loading || (questionsBlocked && !isAdmin)}
                         startIcon={<ArrowBack />}
                         color="primary"
                       >
@@ -2626,7 +2900,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                           variant="outlined"
                           color="info"
                           onClick={handleRemindMe}
-                          disabled={loading}
+                          disabled={loading || (questionsBlocked && !isAdmin)}
                           startIcon={<Help />}
                           sx={{
                             borderColor: '#ffeb3b',
@@ -2645,7 +2919,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                           variant="outlined"
                           color="warning"
                           onClick={handleSkip}
-                          disabled={loading}
+                          disabled={loading || (questionsBlocked && !isAdmin)}
                           startIcon={<SkipNext />}
                         >
                           Skip
@@ -2655,7 +2929,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                           <Button
                             variant="contained"
                             onClick={handleSubmit}
-                            disabled={!canSubmit || loading}
+                            disabled={!canSubmit || loading || (questionsBlocked && !isAdmin)}
                             color="success"
                             startIcon={<Check />}
                           >
@@ -2680,7 +2954,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
                           <NavigationButton
                             variant="contained"
                             onClick={handleNext}
-                            disabled={!userAnswers[questions[currentIndex]?._id] || loading}
+                            disabled={!userAnswers[questions[currentIndex]?._id] || loading || (questionsBlocked && !isAdmin)}
                             endIcon={<ArrowForward />}
                             color="primary"
                           >
