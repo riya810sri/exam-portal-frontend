@@ -25,35 +25,16 @@ const Register = () => {
         }
     }, [navigate]);
     
-    // Generate username from email (before @ symbol) or name (no spaces)
-    const generateUsername = (name, email) => {
-        if (email) {
-            return email.split('@')[0].toLowerCase();
-        }
-        if (name) {
-            return name.toLowerCase().replace(/\s+/g, '.');
-        }
-        return '';
-    };
-    
-    // Update username when fullName or email changes
-    const updateUsername = (newFullName, newEmail) => {
-        const generatedUsername = generateUsername(newFullName || fullName, newEmail || email);
-        setUsername(generatedUsername);
-    };
-    
     // Handle fullName change
     const handleFullNameChange = (e) => {
         const newFullName = e.target.value;
         setFullName(newFullName);
-        updateUsername(newFullName, email);
     };
     
     // Handle email change
     const handleEmailChange = (e) => {
         const newEmail = e.target.value;
         setEmail(newEmail);
-        updateUsername(fullName, newEmail);
     };
       
     const handleSubmit = async (e) => {
@@ -257,7 +238,7 @@ const Register = () => {
                                 className='w-full p-2 sm:p-3 mt-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm sm:text-base'
                                 placeholder="Enter username"
                             />
-                            <p className="text-xs text-gray-500 mt-1">Username will be automatically generated but you can change it</p>
+                            <p className="text-xs text-gray-500 mt-1">Enter a unique username for your account</p>
                         </div>
 
                         {/* Email */}
