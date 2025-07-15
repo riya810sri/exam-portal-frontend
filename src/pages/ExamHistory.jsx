@@ -472,17 +472,7 @@ const ExamHistory = () => {
                                   Continue
                                 </Button>
                               )}
-                              {normalizedAttempt.canViewResults && (
-                                <Button 
-                                  size="small"
-                                  variant="outlined"
-                                  component={Link}
-                                  to={`/exam-results/${exam.examId}`}
-                                  sx={{ ml: normalizedAttempt.canContinue ? 1 : 0 }}
-                                >
-                                  View Results
-                                </Button>
-                              )}
+                              
                             </TableCell>
                           </TableRow>
                         );
