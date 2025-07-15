@@ -24,6 +24,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
   const [showFullscreenDialog, setShowFullscreenDialog] = useState(false);
   const [isBlurred, setIsBlurred] = useState(false);
   const [blurIntensity, setBlurIntensity] = useState(10);
+  const [escapePressed, setEscapePressed] = useState(false); // Track ESC key presses
   const { enqueueSnackbar } = useSnackbar();
   const { examId } = useParams();
   
@@ -875,11 +876,20 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
       return;
     }
 
-    // Allow Escape key to exit full-screen
+    // Allow Escape key to exit full-screen - but mark it as authorized
     if (event.key === 'Escape') {
       // Mark that the Escape key was pressed - will be used in fullscreenchange handler
       window.lastKeyPressed = 'Escape';
-      console.log('[ExamSecurityMode] Escape key detected');
+      window.authorizedEscapeExit = true; // Add flag to indicate this is an authorized exit
+      setEscapePressed(true); // Set state to track ESC press
+      console.log('[ExamSecurityMode] Escape key detected - authorized fullscreen exit');
+      
+      // Reset the flag after a short delay to prevent stale state
+      setTimeout(() => {
+        setEscapePressed(false);
+        window.authorizedEscapeExit = false;
+      }, 1000);
+      
       return;
     }
 
@@ -1291,6 +1301,14 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         return;
       }
       
+      // If ESC key was pressed (authorized exit), allow it without security violation
+      if (window.authorizedEscapeExit || escapePressed) {
+        console.log('[ExamSecurityMode] Authorized ESC exit detected, allowing fullscreen exit');
+        window.authorizedEscapeExit = false; // Reset the flag
+        setEscapePressed(false); // Reset the state
+        return;
+      }
+      
       // Otherwise, this is an unauthorized exit
       console.log('[ExamSecurityMode] Unauthorized fullscreen exit detected');
       
@@ -1339,7 +1357,7 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         onExit();
       }
     }
-  }, [isActive, isAdmin, isExamSubmitted, checkFullScreenState, enqueueSnackbar, onExit, fullScreenError, applyBlurEffect, removeBlurEffect, sendSecurityEvent]);
+  }, [isActive, isAdmin, isExamSubmitted, escapePressed, checkFullScreenState, enqueueSnackbar, onExit, fullScreenError, applyBlurEffect, removeBlurEffect, sendSecurityEvent]);
 
   // Set up event listeners when component mounts or security mode activates
   useEffect(() => {
@@ -1666,14 +1684,9 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
     // Set up DOM manipulation monitoring
     const domObserver = detectDOMManipulation();
     
-    // ULTRA-COMPREHENSIVE EVENT LISTENERS
-    // Keyboard events (multiple phases for maximum coverage)
-    document.addEventListener('keydown', handleKeyDown, true); // Capture phase
-    document.addEventListener('keydown', handleKeyDown, false); // Bubble phase
-    document.addEventListener('keyup', handleKeyDown, true);
-    document.addEventListener('keypress', handleKeyDown, true);
-    window.addEventListener('keydown', handleKeyDown, true);
-    window.addEventListener('keyup', handleKeyDown, true);
+    // COMPREHENSIVE EVENT LISTENERS
+    // Keyboard events (single registration to prevent loops)
+    document.addEventListener('keydown', handleKeyDown, true); // Capture phase only
     
     // Mouse and touch events
     document.addEventListener('contextmenu', handleContextMenu, true);
@@ -1795,13 +1808,8 @@ const ExamSecurityMode = ({ isActive, isAdmin, onExit, examSubmitted, children }
         domObserver.disconnect();
       }
       
-      // Remove all keyboard event listeners (all phases)
+      // Remove keyboard event listener
       document.removeEventListener('keydown', handleKeyDown, true);
-      document.removeEventListener('keydown', handleKeyDown, false);
-      document.removeEventListener('keyup', handleKeyDown, true);
-      document.removeEventListener('keypress', handleKeyDown, true);
-      window.removeEventListener('keydown', handleKeyDown, true);
-      window.removeEventListener('keyup', handleKeyDown, true);
       
       // Send deactivation event to test server
       testSocketManager.sendEvent({
