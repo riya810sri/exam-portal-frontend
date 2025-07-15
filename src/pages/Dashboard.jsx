@@ -462,8 +462,8 @@ const Dashboard = () => {
           <div className="text-red-500 text-center py-8">{error}</div>
         ) : combinedExams.length === 0 ? (
           <div className="text-center py-8 bg-gray-800 rounded-lg">
-            <p className="mb-4">No detailed exam data loaded yet.</p>
-            <p className="text-sm text-gray-400">Click "Load Detailed Data" to see your exams here, or use the quick action buttons above.</p>
+            <p className="mb-4">No Exams.</p>
+            <p className="text-sm text-gray-400">Right now, there is no exam.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

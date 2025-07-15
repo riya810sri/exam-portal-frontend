@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import Footer from './components/Footer';
 
 const Layout = ({ children }) => {
   const location = useLocation();
@@ -101,9 +100,6 @@ const Layout = ({ children }) => {
       <div className="flex-1 p-4 md:p-6">
         {children}
       </div>
-
-      {/* Footer - Always visible at the bottom */}
-      <Footer />
     </div>
   );
 };
