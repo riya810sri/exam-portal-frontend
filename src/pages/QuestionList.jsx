@@ -1605,7 +1605,7 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       if (!allAnswered) {
         // Calculate unanswered questions
         const unanswered = questions.filter(q => !userAnswers[q._id]).length;
-        alert(`You have ${unanswered} unanswered questions. Please answer all questions before submitting.`);
+        
         return;
       }
       
@@ -1903,16 +1903,12 @@ const QuestionList = ({ isAdmin: securityIsAdmin, activateSecurityMode, deactiva
       
       // Auto submit exam immediately after exceeding max violations
       handleSubmit();
-      alert("Due to excessive security violations, your exam has been automatically submitted and exam data has been cleared.");
+
       
       // Redirect to dashboard after a short delay
       setTimeout(() => {
         navigate('/dashboard');
       }, 2000);
-    } else if (violationRef.current === MAX_VIOLATIONS) {
-      alert("Final warning! Next violation will result in automatic exam submission and data clearing.");
-    } else {
-      alert(`Security violation detected! Warning ${violationRef.current}/${MAX_VIOLATIONS}`);
     }
   }, [handleSubmit, examId, currentIndex, questions.length]);
 
