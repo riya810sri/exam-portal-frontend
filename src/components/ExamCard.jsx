@@ -38,7 +38,7 @@ import {
 } from '@mui/icons-material';
 import { apiRequest } from '../config/api';
 import { EndPOINTS } from '../config/endpoints';
-import SessionConflictModal from './SessionConflictModal';
+import SessionConflictModal from "./security/SessionConflictModal";
 import { useSessionConflict } from '../hooks/useSessionConflict';
 
 const ExamCard = ({ exam, showDeleteButton, handleDelete }) => {
